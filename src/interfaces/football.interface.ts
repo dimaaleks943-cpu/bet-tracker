@@ -1,3 +1,15 @@
+export enum FootballMatchStatus {
+  Scheduled = "SCHEDULED",
+  Timed = "TIMED",
+  InPlay = "IN_PLAY",
+  Paused = "PAUSED",
+  Finished = "FINISHED",
+  Suspended = "SUSPENDED",
+  Postponed = "POSTPONED",
+  Cancelled = "CANCELLED",
+  Awarded = "AWARDED",
+}
+
 export interface IFootballTeam {
   id: number;
   name: string;
@@ -14,8 +26,9 @@ export interface IFootballScore {
 export interface IFootballMatch {
   id: number;
   utcDate: string;
-  status: string;
+  status: FootballMatchStatus;
   matchday: number | null;
+  stage?: string;
   homeTeam: IFootballTeam;
   awayTeam: IFootballTeam;
   score: IFootballScore;

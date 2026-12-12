@@ -1,4 +1,4 @@
-import { KeyboardEvent, useCallback, useEffect, useState } from "react";
+import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Avatar,
   Box,
@@ -23,22 +23,79 @@ import { TabPanel } from "../../components/TabPanel/TabPanel";
 import { FOOTBALL_DATA_API_KEY } from "../../constants/api.consts";
 import { MESSAGES } from "../../constants/messages.consts";
 import {
+  FootballMatchStatus,
   IFootballCompetition,
   IFootballMatch,
   IFootballStandingRow,
 } from "../../interfaces/football.interface";
 
 enum FootballTab {
-  Matches = 0,
-  Standings = 1,
+  Standings = 0,
+  Calendar = 1,
 }
+
+/** Статусы, при которых матч ещё предстоит или идёт — по ним ищем текущий тур */
+const UPCOMING_STATUSES: ReadonlySet<FootballMatchStatus> = new Set([
+  FootballMatchStatus.Scheduled,
+  FootballMatchStatus.Timed,
+  FootballMatchStatus.InPlay,
+  FootballMatchStatus.Paused,
+]);
+
+/** Ключ группы для матчей без номера тура (плей-офф и т.п.) */
+const NO_MATCHDAY_KEY = -1;
+
+/** Отступ при прокрутке к туру, чтобы заголовок не прятался под шапкой */
+const ROUND_SCROLL_MARGIN = 88;
+
+interface IMatchRound {
+  matchday: number;
+  matches: IFootballMatch[];
+}
+
+const groupMatchesByRound = (matches: IFootballMatch[]): IMatchRound[] => {
+  const rounds = new Map<number, IFootballMatch[]>();
+  matches.forEach((match) => {
+    const key = match.matchday ?? NO_MATCHDAY_KEY;
+    const list = rounds.get(key) ?? [];
+    list.push(match);
+    rounds.set(key, list);
+  });
+
+  return [...rounds.entries()]
+    .map(([matchday, list]) => ({
+      matchday,
+      matches: list.sort(
+        (a, b) => new Date(a.utcDate).getTime() - new Date(b.utcDate).getTime()
+      ),
+    }))
+    .sort((a, b) => {
+      if (a.matchday === NO_MATCHDAY_KEY) return 1;
+      if (b.matchday === NO_MATCHDAY_KEY) return -1;
+      return a.matchday - b.matchday;
+    });
+};
+
+/** Текущий тур — первый, где есть несыгранный матч; если сезон окончен — последний */
+const findCurrentRound = (rounds: IMatchRound[]): number | null => {
+  if (rounds.length === 0) {
+    return null;
+  }
+  const upcoming = rounds.find((round) =>
+    round.matches.some((match) => UPCOMING_STATUSES.has(match.status))
+  );
+  return (upcoming ?? rounds[rounds.length - 1]).matchday;
+};
 
 const FOOTBALL_LABELS = {
   TITLE: "Футбольная статистика",
   SOURCE: "Данные: football-data.org",
   LEAGUES: "Лиги",
   SELECT_LEAGUE: "Выберите лигу для просмотра матчей и таблицы",
-  MATCHES: "Матчи",
+  CALENDAR: "Календарь",
+  ROUND: "Тур",
+  CURRENT_ROUND: "текущий",
+  OTHER_MATCHES: "Прочие матчи",
   STANDINGS: "Таблица",
   COL_DATE: "Дата",
   COL_HOME: "Хозяева",
@@ -90,7 +147,7 @@ const handleCardKeyDown = (
 };
 
 export const Football = () => {
-  const [tab, setTab] = useState(FootballTab.Matches);
+  const [tab, setTab] = useState(FootballTab.Standings);
   const [competitions, setCompetitions] = useState<IFootballCompetition[]>([]);
   const [selectedCode, setSelectedCode] = useState("");
   const [matches, setMatches] = useState<IFootballMatch[]>([]);
@@ -131,11 +188,7 @@ export const Football = () => {
         getCompetitionMatches(code),
         getCompetitionStandings(code),
       ]);
-      setMatches(
-        [...matchesData.matches].sort(
-          (a, b) => new Date(b.utcDate).getTime() - new Date(a.utcDate).getTime()
-        )
-      );
+      setMatches(matchesData.matches);
       const totalTable = standingsData.standings.find((s) => s.type === "TOTAL");
       setStandings(totalTable?.table ?? []);
     } catch (err) {
@@ -145,6 +198,17 @@ export const Football = () => {
       setIsLoadingData(false);
     }
   }, [hasApiKey]);
+
+  const rounds = useMemo(() => groupMatchesByRound(matches), [matches]);
+  const currentRound = useMemo(() => findCurrentRound(rounds), [rounds]);
+  const currentRoundRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (tab !== FootballTab.Calendar || isLoadingData) {
+      return;
+    }
+    currentRoundRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [tab, isLoadingData, currentRound]);
 
   useEffect(() => {
     fetchCompetitions();
@@ -257,8 +321,8 @@ export const Football = () => {
           {selectedCode && (
             <>
               <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
-                <Tab label={FOOTBALL_LABELS.MATCHES} />
                 <Tab label={FOOTBALL_LABELS.STANDINGS} />
+                <Tab label={FOOTBALL_LABELS.CALENDAR} />
               </Tabs>
 
               {isLoadingData ? (
@@ -267,49 +331,6 @@ export const Football = () => {
                 </Box>
               ) : (
                 <>
-                  <TabPanel value={tab} index={FootballTab.Matches}>
-                {matches.length === 0 ? (
-                  <Typography color="text.secondary">{FOOTBALL_LABELS.NO_MATCHES}</Typography>
-                ) : (
-                  <TableContainer component={Paper} sx={{ border: 1, borderColor: "custom.border" }}>
-                    <Table size="small">
-                      <TableHead>
-                        <TableRow>
-                          <TableCell>{FOOTBALL_LABELS.COL_DATE}</TableCell>
-                          <TableCell>{FOOTBALL_LABELS.COL_HOME}</TableCell>
-                          <TableCell align="center">{FOOTBALL_LABELS.COL_SCORE}</TableCell>
-                          <TableCell>{FOOTBALL_LABELS.COL_AWAY}</TableCell>
-                          <TableCell>{FOOTBALL_LABELS.COL_STATUS}</TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {matches.map((match) => (
-                          <TableRow key={match.id} hover>
-                            <TableCell>{formatMatchDate(match.utcDate)}</TableCell>
-                            <TableCell>
-                              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                                <Avatar src={match.homeTeam.crest} sx={{ width: 24, height: 24 }} />
-                                {match.homeTeam.shortName}
-                              </Box>
-                            </TableCell>
-                            <TableCell align="center" sx={{ fontWeight: 700 }}>
-                              {formatScore(match)}
-                            </TableCell>
-                            <TableCell>
-                              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                                <Avatar src={match.awayTeam.crest} sx={{ width: 24, height: 24 }} />
-                                {match.awayTeam.shortName}
-                              </Box>
-                            </TableCell>
-                            <TableCell>{match.status}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                )}
-              </TabPanel>
-
               <TabPanel value={tab} index={FootballTab.Standings}>
                 {standings.length === 0 ? (
                   <Typography color="text.secondary">{FOOTBALL_LABELS.NO_STANDINGS}</Typography>
@@ -350,6 +371,82 @@ export const Football = () => {
                     </Table>
                   </TableContainer>
                 )}
+                  </TabPanel>
+
+                  <TabPanel value={tab} index={FootballTab.Calendar}>
+                    {rounds.length === 0 ? (
+                      <Typography color="text.secondary">{FOOTBALL_LABELS.NO_MATCHES}</Typography>
+                    ) : (
+                      <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                        {rounds.map((round) => {
+                          const isCurrent = round.matchday === currentRound;
+                          const title =
+                            round.matchday === NO_MATCHDAY_KEY
+                              ? FOOTBALL_LABELS.OTHER_MATCHES
+                              : `${FOOTBALL_LABELS.ROUND} ${round.matchday}`;
+
+                          return (
+                            <Box
+                              key={round.matchday}
+                              ref={isCurrent ? currentRoundRef : undefined}
+                              sx={{ scrollMarginTop: ROUND_SCROLL_MARGIN }}
+                            >
+                              <Typography
+                                variant="subtitle1"
+                                fontWeight={600}
+                                color={isCurrent ? "primary" : "text.primary"}
+                                sx={{ mb: 1 }}
+                              >
+                                {title}
+                                {isCurrent && ` · ${FOOTBALL_LABELS.CURRENT_ROUND}`}
+                              </Typography>
+                              <TableContainer
+                                component={Paper}
+                                sx={{
+                                  border: isCurrent ? 2 : 1,
+                                  borderColor: isCurrent ? "primary.main" : "custom.border",
+                                }}
+                              >
+                                <Table size="small">
+                                  <TableHead>
+                                    <TableRow>
+                                      <TableCell>{FOOTBALL_LABELS.COL_DATE}</TableCell>
+                                      <TableCell>{FOOTBALL_LABELS.COL_HOME}</TableCell>
+                                      <TableCell align="center">{FOOTBALL_LABELS.COL_SCORE}</TableCell>
+                                      <TableCell>{FOOTBALL_LABELS.COL_AWAY}</TableCell>
+                                      <TableCell>{FOOTBALL_LABELS.COL_STATUS}</TableCell>
+                                    </TableRow>
+                                  </TableHead>
+                                  <TableBody>
+                                    {round.matches.map((match) => (
+                                      <TableRow key={match.id} hover>
+                                        <TableCell>{formatMatchDate(match.utcDate)}</TableCell>
+                                        <TableCell>
+                                          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                                            <Avatar src={match.homeTeam.crest} sx={{ width: 24, height: 24 }} />
+                                            {match.homeTeam.shortName}
+                                          </Box>
+                                        </TableCell>
+                                        <TableCell align="center" sx={{ fontWeight: 700 }}>
+                                          {formatScore(match)}
+                                        </TableCell>
+                                        <TableCell>
+                                          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                                            <Avatar src={match.awayTeam.crest} sx={{ width: 24, height: 24 }} />
+                                            {match.awayTeam.shortName}
+                                          </Box>
+                                        </TableCell>
+                                        <TableCell>{match.status}</TableCell>
+                                      </TableRow>
+                                    ))}
+                                  </TableBody>
+                                </Table>
+                              </TableContainer>
+                            </Box>
+                          );
+                        })}
+                      </Box>
+                    )}
                   </TabPanel>
                 </>
               )}
