@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { Avatar, Box, CircularProgress, Link, Paper, Typography } from "@mui/material";
 import { getCompetitionMatches } from "../../api/football.api";
@@ -22,13 +22,13 @@ const LABELS = {
   CORNERS_FOR: "Угловые за (ср. / мед.)",
   CORNERS_AGAINST: "Угловые против, ср.",
   NO_STATS: "Нет собранных матчей",
-  NO_MATCHES: "Матчи тура не найдены",
-  LOAD_ERROR: "Не удалось загрузить данные тура",
+  NOT_FOUND: "Матч не найден",
+  LOAD_ERROR: "Не удалось загрузить данные матча",
   EMPTY: "—",
   VS: "—:—",
 } as const;
 
-const CREST_SIZE = 48;
+const CREST_SIZE = 72;
 
 type Side = "home" | "away";
 
@@ -101,9 +101,9 @@ const TeamHeader = ({ team, side, competition }: ITeamHeaderProps) => (
   <Box
     sx={{
       display: "flex",
-      flexDirection: side === "home" ? "row" : "row-reverse",
-      alignItems: "center",
-      gap: 1.5,
+      flexDirection: "column",
+      alignItems: side === "home" ? "flex-start" : "flex-end",
+      gap: 1,
       minWidth: 0,
     }}
   >
@@ -118,6 +118,7 @@ const TeamHeader = ({ team, side, competition }: ITeamHeaderProps) => (
       to={buildFootballTeamRoute(team.id, { name: team.name, competition, crest: team.crest })}
       underline="hover"
       color="inherit"
+      variant="h6"
       sx={{ fontWeight: 600, textAlign: side === "home" ? "left" : "right" }}
     >
       {team.shortName || team.name}
@@ -125,92 +126,20 @@ const TeamHeader = ({ team, side, competition }: ITeamHeaderProps) => (
   </Box>
 );
 
-interface IMatchCardProps {
-  match: IFootballMatch;
-  competition: string;
-  homeStats?: ITeamSeasonStats;
-  awayStats?: ITeamSeasonStats;
-}
-
-const MatchCard = ({ match, competition, homeStats, awayStats }: IMatchCardProps) => {
-  const renderValue = (row: IStatRow, own?: ITeamSeasonStats, other?: ITeamSeasonStats) =>
-    hasStats(own) ? (
-      <Typography
-        variant="body2"
-        fontWeight={isBetter(row, own, other) ? 700 : 400}
-        color={isBetter(row, own, other) ? "primary" : "text.primary"}
-      >
-        {row.value(own)}
-      </Typography>
-    ) : (
-      <Typography variant="body2" color="text.secondary">
-        {LABELS.EMPTY}
-      </Typography>
-    );
-
-  return (
-    <Paper sx={{ p: 2, border: 1, borderColor: "custom.border" }}>
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: "1fr auto 1fr",
-          alignItems: "center",
-          columnGap: 2,
-          rowGap: 1,
-        }}
-      >
-        <TeamHeader team={match.homeTeam} side="home" competition={competition} />
-        <Box sx={{ textAlign: "center" }}>
-          <Typography variant="h6" fontWeight={700}>
-            {formatScore(match)}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            {formatKickoff(match.utcDate)}
-          </Typography>
-        </Box>
-        <TeamHeader team={match.awayTeam} side="away" competition={competition} />
-
-        {STAT_ROWS.map((row) => (
-          <Box key={row.label} sx={{ display: "contents" }}>
-            <Box sx={{ textAlign: "left" }}>{renderValue(row, homeStats, awayStats)}</Box>
-            <Typography variant="caption" color="text.secondary" align="center">
-              {row.label}
-            </Typography>
-            <Box sx={{ textAlign: "right" }}>{renderValue(row, awayStats, homeStats)}</Box>
-          </Box>
-        ))}
-
-        {(!hasStats(homeStats) || !hasStats(awayStats)) && (
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            align="center"
-            sx={{ gridColumn: "1 / -1" }}
-          >
-            {LABELS.NO_STATS}
-          </Typography>
-        )}
-      </Box>
-    </Paper>
-  );
-};
-
-export const FootballRound = () => {
-  const { competition = "", matchday = "" } = useParams();
-  const round = Number(matchday);
+export const FootballMatch = () => {
+  const { competition = "", matchId = "" } = useParams();
   const season = getCurrentSeason();
 
-  const [matches, setMatches] = useState<IFootballMatch[]>([]);
+  const [match, setMatch] = useState<IFootballMatch | null>(null);
   const [competitionName, setCompetitionName] = useState("");
-  const [statsByExternalId, setStatsByExternalId] = useState<Map<number, ITeamSeasonStats>>(
-    new Map()
-  );
+  const [homeStats, setHomeStats] = useState<ITeamSeasonStats>();
+  const [awayStats, setAwayStats] = useState<ITeamSeasonStats>();
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [competition, matchday]);
+  }, [competition, matchId]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -220,25 +149,22 @@ export const FootballRound = () => {
       setError(null);
       try {
         const data = await getCompetitionMatches(competition);
-        const roundMatches = data.matches
-          .filter((match) => match.matchday === round)
-          .sort((a, b) => new Date(a.utcDate).getTime() - new Date(b.utcDate).getTime());
+        const found = data.matches.find((item) => item.id === Number(matchId));
+        if (!found) {
+          if (!isCancelled) setError(LABELS.NOT_FOUND);
+          return;
+        }
 
-        const teams = roundMatches.flatMap((match) => [match.homeTeam, match.awayTeam]);
-        const batch = teams.length
-          ? await getTeamsSeasonStatsBatch(teams.map(toTeamRef), season, competition)
-          : [];
-
+        const [home, away] = await getTeamsSeasonStatsBatch(
+          [toTeamRef(found.homeTeam), toTeamRef(found.awayTeam)],
+          season,
+          competition
+        );
         if (isCancelled) return;
         setCompetitionName(data.competition?.name ?? competition);
-        setMatches(roundMatches);
-        setStatsByExternalId(
-          new Map(
-            batch
-              .filter((item) => item.stats !== null)
-              .map((item) => [item.external_id, item.stats as ITeamSeasonStats])
-          )
-        );
+        setMatch(found);
+        setHomeStats(home?.stats ?? undefined);
+        setAwayStats(away?.stats ?? undefined);
       } catch (err) {
         if (isCancelled) return;
         console.error(LABELS.LOAD_ERROR, err);
@@ -252,15 +178,32 @@ export const FootballRound = () => {
     return () => {
       isCancelled = true;
     };
-  }, [competition, round, season]);
+  }, [competition, matchId, season]);
 
-  const subtitle = useMemo(
-    () => [competitionName, `${LABELS.SEASON} ${season}`].filter(Boolean).join(" · "),
-    [competitionName, season]
-  );
+  const renderValue = (row: IStatRow, own?: ITeamSeasonStats, other?: ITeamSeasonStats) => {
+    if (!hasStats(own)) {
+      return <Typography color="text.secondary">{LABELS.EMPTY}</Typography>;
+    }
+    const better = isBetter(row, own, other);
+    return (
+      <Typography fontWeight={better ? 700 : 500} color={better ? "primary" : "text.primary"}>
+        {row.value(own)}
+      </Typography>
+    );
+  };
+
+  const subtitle = match
+    ? [
+        competitionName,
+        match.matchday ? `${LABELS.ROUND} ${match.matchday}` : null,
+        `${LABELS.SEASON} ${season}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
 
   return (
-    <Box>
+    <Box sx={{ maxWidth: 760, mx: "auto" }}>
       <Link
         component={RouterLink}
         to={ROUTES.FOOTBALL}
@@ -270,16 +213,6 @@ export const FootballRound = () => {
         {LABELS.BACK}
       </Link>
 
-      <Typography variant="h5" fontWeight={600}>
-        {LABELS.ROUND} {matchday}
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {subtitle}
-      </Typography>
-      <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 3 }}>
-        {LABELS.HINT}
-      </Typography>
-
       {isLoading && (
         <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
           <CircularProgress />
@@ -287,33 +220,64 @@ export const FootballRound = () => {
       )}
 
       {!isLoading && error && (
-        <Paper sx={{ p: 2, border: 1, borderColor: "error.main" }}>
-          <Typography color="error">{error}</Typography>
+        <Paper sx={{ p: 2, border: 1, borderColor: "custom.border" }}>
+          <Typography color="text.secondary">{error}</Typography>
         </Paper>
       )}
 
-      {!isLoading && !error && matches.length === 0 && (
-        <Typography color="text.secondary">{LABELS.NO_MATCHES}</Typography>
-      )}
+      {!isLoading && !error && match && (
+        <Paper sx={{ p: { xs: 2, sm: 3 }, border: 1, borderColor: "custom.border" }}>
+          <Typography variant="body2" color="text.secondary" align="center">
+            {subtitle}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" align="center" sx={{ display: "block", mb: 3 }}>
+            {LABELS.HINT}
+          </Typography>
 
-      {!isLoading && !error && matches.length > 0 && (
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: { xs: "1fr", lg: "repeat(2, 1fr)" },
-            gap: 2,
-          }}
-        >
-          {matches.map((match) => (
-            <MatchCard
-              key={match.id}
-              match={match}
-              competition={competition}
-              homeStats={statsByExternalId.get(match.homeTeam.id)}
-              awayStats={statsByExternalId.get(match.awayTeam.id)}
-            />
-          ))}
-        </Box>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: "1fr auto 1fr",
+              alignItems: "center",
+              columnGap: 2,
+              rowGap: 1.5,
+            }}
+          >
+            <TeamHeader team={match.homeTeam} side="home" competition={competition} />
+            <Box sx={{ textAlign: "center" }}>
+              <Typography variant="h4" fontWeight={700}>
+                {formatScore(match)}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {formatKickoff(match.utcDate)}
+              </Typography>
+            </Box>
+            <TeamHeader team={match.awayTeam} side="away" competition={competition} />
+
+            <Box sx={{ gridColumn: "1 / -1", borderBottom: 1, borderColor: "custom.border", my: 1 }} />
+
+            {STAT_ROWS.map((row) => (
+              <Box key={row.label} sx={{ display: "contents" }}>
+                <Box sx={{ textAlign: "left" }}>{renderValue(row, homeStats, awayStats)}</Box>
+                <Typography variant="body2" color="text.secondary" align="center">
+                  {row.label}
+                </Typography>
+                <Box sx={{ textAlign: "right" }}>{renderValue(row, awayStats, homeStats)}</Box>
+              </Box>
+            ))}
+
+            {(!hasStats(homeStats) || !hasStats(awayStats)) && (
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                align="center"
+                sx={{ gridColumn: "1 / -1", mt: 1 }}
+              >
+                {LABELS.NO_STATS}
+              </Typography>
+            )}
+          </Box>
+        </Paper>
       )}
     </Box>
   );

@@ -4,7 +4,7 @@ export const ROUTES = {
   BUDGET: "/budget",
   FOOTBALL: "/football",
   FOOTBALL_TEAM: "/football/team/:externalId",
-  FOOTBALL_ROUND: "/football/:competition/round/:matchday",
+  FOOTBALL_MATCH: "/football/:competition/match/:matchId",
 } as const;
 
 export const ROUTE_LABELS = {
@@ -35,8 +35,5 @@ export const buildFootballTeamRoute = (
   return `${ROUTES.FOOTBALL_TEAM.replace(":externalId", String(externalId))}?${query}`;
 };
 
-export const buildFootballRoundRoute = (competition: string, matchday: number): string =>
-  ROUTES.FOOTBALL_ROUND.replace(":competition", competition).replace(
-    ":matchday",
-    String(matchday)
-  );
+export const buildFootballMatchRoute = (competition: string, matchId: number): string =>
+  ROUTES.FOOTBALL_MATCH.replace(":competition", competition).replace(":matchId", String(matchId));

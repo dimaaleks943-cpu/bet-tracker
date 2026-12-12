@@ -1,5 +1,5 @@
 import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import {
   Avatar,
   Box,
@@ -24,7 +24,7 @@ import {
 import { TabPanel } from "../../components/TabPanel/TabPanel";
 import { FOOTBALL_DATA_API_KEY } from "../../constants/api.consts";
 import { MESSAGES } from "../../constants/messages.consts";
-import { buildFootballRoundRoute, buildFootballTeamRoute } from "../../constants/routes.consts";
+import { buildFootballMatchRoute, buildFootballTeamRoute } from "../../constants/routes.consts";
 import {
   FootballMatchStatus,
   IFootballCompetition,
@@ -160,6 +160,9 @@ export const Football = () => {
   const [error, setError] = useState<string | null>(null);
 
   const hasApiKey = Boolean(FOOTBALL_DATA_API_KEY);
+  const navigate = useNavigate();
+  const openMatch = (matchId: number) =>
+    navigate(buildFootballMatchRoute(selectedCode, matchId));
 
   const fetchCompetitions = useCallback(async () => {
     if (!hasApiKey) {
@@ -411,18 +414,7 @@ export const Football = () => {
                                 color={isCurrent ? "primary" : "text.primary"}
                                 sx={{ mb: 1 }}
                               >
-                                {round.matchday === NO_MATCHDAY_KEY ? (
-                                  title
-                                ) : (
-                                  <Link
-                                    component={RouterLink}
-                                    to={buildFootballRoundRoute(selectedCode, round.matchday)}
-                                    underline="hover"
-                                    color="inherit"
-                                  >
-                                    {title}
-                                  </Link>
-                                )}
+                                {title}
                                 {isCurrent && ` · ${FOOTBALL_LABELS.CURRENT_ROUND}`}
                               </Typography>
                               <TableContainer
@@ -444,7 +436,17 @@ export const Football = () => {
                                   </TableHead>
                                   <TableBody>
                                     {round.matches.map((match) => (
-                                      <TableRow key={match.id} hover>
+                                      <TableRow
+                                        key={match.id}
+                                        hover
+                                        tabIndex={0}
+                                        aria-label={`${match.homeTeam.shortName} — ${match.awayTeam.shortName}`}
+                                        onClick={() => openMatch(match.id)}
+                                        onKeyDown={(event) => {
+                                          if (event.key === "Enter") openMatch(match.id);
+                                        }}
+                                        sx={{ cursor: "pointer" }}
+                                      >
                                         <TableCell>{formatMatchDate(match.utcDate)}</TableCell>
                                         <TableCell>
                                           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
