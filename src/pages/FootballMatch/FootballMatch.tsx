@@ -86,7 +86,30 @@ const toTeamRef = (team: IFootballTeam): ITeamRef => ({
   crest_url: team.crest,
 });
 
-const SECTION_SX = { p: { xs: 2, sm: 3 }, mt: 2, border: 1, borderColor: "custom.border" } as const;
+/** Ширина центрального блока с двумя командами */
+const MAIN_COLUMN_WIDTH = 400;
+
+const PANEL_SX = { p: { xs: 2, sm: 3, lg: 2 }, border: 1, borderColor: "custom.border" } as const;
+
+/**
+ * Широкий экран: угловые слева (им нужно больше места), матч по центру, форма справа.
+ * Средний: матч сверху по центру, под ним угловые и форма. Узкий: всё в столбик.
+ */
+const LAYOUT_SX = {
+  display: "grid",
+  gap: 2,
+  alignItems: "start",
+  gridTemplateColumns: {
+    xs: "minmax(0, 1fr)",
+    md: "repeat(2, minmax(0, 1fr))",
+    lg: `minmax(0, 1.2fr) minmax(0, ${MAIN_COLUMN_WIDTH}px) minmax(0, 0.8fr)`,
+  },
+  gridTemplateAreas: {
+    xs: `"main" "recent" "corners"`,
+    md: `"main main" "corners recent"`,
+    lg: `"corners main recent"`,
+  },
+} as const;
 
 /** Разбивка угловых по отрезкам; null — команды нет в нашей базе */
 const loadCornerIntervals = async (
@@ -233,7 +256,7 @@ export const FootballMatch = () => {
     : "";
 
   return (
-    <Box sx={{ maxWidth: 760, mx: "auto" }}>
+    <Box>
       <Link
         component={RouterLink}
         to={ROUTES.FOOTBALL}
@@ -256,8 +279,16 @@ export const FootballMatch = () => {
       )}
 
       {!isLoading && !error && match && (
-        <>
-          <Paper sx={{ p: { xs: 2, sm: 3 }, border: 1, borderColor: "custom.border" }}>
+        <Box sx={LAYOUT_SX}>
+          <Paper
+            sx={{
+              ...PANEL_SX,
+              gridArea: "main",
+              width: "100%",
+              maxWidth: { md: MAIN_COLUMN_WIDTH },
+              justifySelf: "center",
+            }}
+          >
             <Typography variant="body2" color="text.secondary" align="center">
               {subtitle}
             </Typography>
@@ -310,7 +341,7 @@ export const FootballMatch = () => {
             </Box>
           </Paper>
 
-          <Paper sx={SECTION_SX}>
+          <Paper sx={{ ...PANEL_SX, gridArea: "recent" }}>
             <RecentMatches
               homeTeam={match.homeTeam}
               awayTeam={match.awayTeam}
@@ -319,7 +350,7 @@ export const FootballMatch = () => {
             />
           </Paper>
 
-          <Paper sx={SECTION_SX}>
+          <Paper sx={{ ...PANEL_SX, gridArea: "corners" }}>
             <CornerIntervals
               homeTeam={match.homeTeam}
               awayTeam={match.awayTeam}
@@ -327,7 +358,7 @@ export const FootballMatch = () => {
               away={awayCorners}
             />
           </Paper>
-        </>
+        </Box>
       )}
     </Box>
   );

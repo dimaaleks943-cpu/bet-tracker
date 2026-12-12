@@ -106,13 +106,7 @@ export const RecentMatches = ({
     <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 2 }}>
       {LABELS.HINT}
     </Typography>
-    <Box
-      sx={{
-        display: "grid",
-        gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
-        gap: 3,
-      }}
-    >
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
       <TeamRecent team={homeTeam} matches={homeMatches} />
       <TeamRecent team={awayTeam} matches={awayMatches} />
     </Box>

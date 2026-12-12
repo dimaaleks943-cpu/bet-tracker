@@ -22,6 +22,7 @@ import {
 const LABELS = {
   TITLE: "Угловые по отрезкам",
   HINT: "Добавленное время учитывается в последнем отрезке тайма",
+  SHARE_HINT: "% матчей — доля матчей, где в отрезке был хотя бы один угловой",
   INTERVAL: "Минуты",
   FOR: "За",
   AGAINST: "Против",
@@ -33,10 +34,13 @@ const LABELS = {
 const METRIC_LABELS: Record<CornerMetric, string> = {
   [CornerMetric.Median]: "Медиана",
   [CornerMetric.Average]: "Среднее",
-  [CornerMetric.Share]: "% матчей с угловым",
+  [CornerMetric.Share]: "% матчей",
 };
 
 const DECIMALS = 1;
+
+/** Компактные ячейки, чтобы таблица помещалась в боковую колонку */
+const TABLE_SX = { "& .MuiTableCell-root": { px: 1 } } as const;
 
 const formatValue = (values: ICornerIntervalValues, metric: CornerMetric) => {
   switch (metric) {
@@ -108,37 +112,26 @@ export const CornerIntervals = ({ homeTeam, awayTeam, home, away }: ICornerInter
 
   return (
     <Box>
-      <Box
-        sx={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 1,
-          mb: 2,
-        }}
+      <Typography variant="subtitle1" fontWeight={600}>
+        {LABELS.TITLE}
+      </Typography>
+      <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 2 }}>
+        {LABELS.HINT}
+      </Typography>
+      <ToggleButtonGroup
+        size="small"
+        exclusive
+        fullWidth
+        value={metric}
+        onChange={(_, value: CornerMetric | null) => value && setMetric(value)}
+        sx={{ mb: 2 }}
       >
-        <Box>
-          <Typography variant="subtitle1" fontWeight={600}>
-            {LABELS.TITLE}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            {LABELS.HINT}
-          </Typography>
-        </Box>
-        <ToggleButtonGroup
-          size="small"
-          exclusive
-          value={metric}
-          onChange={(_, value: CornerMetric | null) => value && setMetric(value)}
-        >
-          {Object.values(CornerMetric).map((value) => (
-            <ToggleButton key={value} value={value} sx={{ textTransform: "none", px: 1.5 }}>
-              {METRIC_LABELS[value]}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-      </Box>
+        {Object.values(CornerMetric).map((value) => (
+          <ToggleButton key={value} value={value} sx={{ textTransform: "none" }}>
+            {METRIC_LABELS[value]}
+          </ToggleButton>
+        ))}
+      </ToggleButtonGroup>
 
       {!hasData ? (
         <Typography variant="body2" color="text.secondary">
@@ -146,7 +139,7 @@ export const CornerIntervals = ({ homeTeam, awayTeam, home, away }: ICornerInter
         </Typography>
       ) : (
         <TableContainer sx={{ border: 1, borderColor: "custom.border", borderRadius: 1, mb: 1 }}>
-          <Table size="small">
+          <Table size="small" sx={TABLE_SX}>
             <TableHead>
               <TableRow>
                 <TableCell rowSpan={2}>{LABELS.INTERVAL}</TableCell>
@@ -200,6 +193,11 @@ export const CornerIntervals = ({ homeTeam, awayTeam, home, away }: ICornerInter
         </TableContainer>
       )}
 
+      {metric === CornerMetric.Share && (
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+          {LABELS.SHARE_HINT}
+        </Typography>
+      )}
       {renderSample(homeTeam, home)}
       {renderSample(awayTeam, away)}
     </Box>
