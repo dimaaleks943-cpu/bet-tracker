@@ -3,3 +3,70 @@ export interface ITeam {
   name: string;
   crest_url: string | null;
 }
+
+export enum MatchResult {
+  Win = "W",
+  Draw = "D",
+  Loss = "L",
+}
+
+export interface IDistributionStat {
+  total: number;
+  avg: number | null;
+  median: number | null;
+}
+
+export interface ITeamSeasonStats {
+  team_id: number;
+  team_name: string;
+  season: string;
+  competition_code: string | null;
+  matches: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goals_for: number;
+  goals_against: number;
+  corners_for: IDistributionStat;
+  corners_against: IDistributionStat;
+  avg_possession: number | null;
+  avg_shots: number | null;
+  avg_shots_on_target: number | null;
+  comebacks: number;
+  lost_after_leading: number;
+}
+
+export interface ITeamCorner {
+  period: string;
+  minute: number;
+  added_minute: number | null;
+  goals_for_before: number;
+  goals_against_before: number;
+}
+
+export interface ITeamSeasonMatch {
+  match_id: number;
+  matchday: number | null;
+  kickoff_at: string;
+  is_home: boolean;
+  opponent: ITeam;
+  goals_for: number;
+  goals_against: number;
+  result: MatchResult;
+  corners_for: number | null;
+  corners_against: number | null;
+  possession: number | null;
+  shots: number | null;
+  shots_on_target: number | null;
+  xg: number | null;
+  comebacks: number;
+  lost_after_leading: boolean;
+  corners: ITeamCorner[];
+}
+
+export interface IResolveTeamParams {
+  externalId: number;
+  name?: string;
+  competitionCode?: string;
+  crestUrl?: string;
+}

@@ -1,8 +1,10 @@
 import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
 import {
   Avatar,
   Box,
   CircularProgress,
+  Link,
   Paper,
   Tab,
   Table,
@@ -22,6 +24,7 @@ import {
 import { TabPanel } from "../../components/TabPanel/TabPanel";
 import { FOOTBALL_DATA_API_KEY } from "../../constants/api.consts";
 import { MESSAGES } from "../../constants/messages.consts";
+import { buildFootballTeamRoute } from "../../constants/routes.consts";
 import {
   FootballMatchStatus,
   IFootballCompetition,
@@ -45,8 +48,8 @@ const UPCOMING_STATUSES: ReadonlySet<FootballMatchStatus> = new Set([
 /** Ключ группы для матчей без номера тура (плей-офф и т.п.) */
 const NO_MATCHDAY_KEY = -1;
 
-/** Отступ при прокрутке к туру, чтобы заголовок не прятался под шапкой */
-const ROUND_SCROLL_MARGIN = 88;
+/** Отступ при прокрутке к туру, чтобы заголовок не прятался под фиксированной шапкой (110px) */
+const ROUND_SCROLL_MARGIN = 120;
 
 interface IMatchRound {
   matchday: number;
@@ -354,7 +357,18 @@ export const Football = () => {
                             <TableCell>
                               <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                                 <Avatar src={row.team.crest} sx={{ width: 24, height: 24 }} />
-                                {row.team.name}
+                                <Link
+                                  component={RouterLink}
+                                  to={buildFootballTeamRoute(row.team.id, {
+                                    name: row.team.name,
+                                    competition: selectedCode,
+                                    crest: row.team.crest,
+                                  })}
+                                  underline="hover"
+                                  color="inherit"
+                                >
+                                  {row.team.name}
+                                </Link>
                               </Box>
                             </TableCell>
                             <TableCell align="center">{row.playedGames}</TableCell>
