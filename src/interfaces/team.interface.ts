@@ -70,3 +70,15 @@ export interface IResolveTeamParams {
   competitionCode?: string;
   crestUrl?: string;
 }
+
+export interface ITeamRef {
+  external_id: number;
+  name?: string;
+  crest_url?: string;
+}
+
+export interface ITeamSeasonStatsBatchItem {
+  external_id: number;
+  team: ITeam | null;
+  stats: ITeamSeasonStats | null;
+}

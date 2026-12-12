@@ -24,7 +24,7 @@ import {
 import { TabPanel } from "../../components/TabPanel/TabPanel";
 import { FOOTBALL_DATA_API_KEY } from "../../constants/api.consts";
 import { MESSAGES } from "../../constants/messages.consts";
-import { buildFootballTeamRoute } from "../../constants/routes.consts";
+import { buildFootballRoundRoute, buildFootballTeamRoute } from "../../constants/routes.consts";
 import {
   FootballMatchStatus,
   IFootballCompetition,
@@ -411,7 +411,18 @@ export const Football = () => {
                                 color={isCurrent ? "primary" : "text.primary"}
                                 sx={{ mb: 1 }}
                               >
-                                {title}
+                                {round.matchday === NO_MATCHDAY_KEY ? (
+                                  title
+                                ) : (
+                                  <Link
+                                    component={RouterLink}
+                                    to={buildFootballRoundRoute(selectedCode, round.matchday)}
+                                    underline="hover"
+                                    color="inherit"
+                                  >
+                                    {title}
+                                  </Link>
+                                )}
                                 {isCurrent && ` · ${FOOTBALL_LABELS.CURRENT_ROUND}`}
                               </Typography>
                               <TableContainer

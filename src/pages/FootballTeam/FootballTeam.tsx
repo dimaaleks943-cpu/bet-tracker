@@ -19,6 +19,7 @@ import { isAxiosError } from "axios";
 import { getTeamSeasonMatches, getTeamSeasonStats, resolveTeam } from "../../api/teams.api";
 import { StatCard } from "../../components/StatCard/StatCard";
 import { FOOTBALL_TEAM_QUERY, ROUTES } from "../../constants/routes.consts";
+import { getCurrentSeason } from "../../interfaces/football.interface";
 import {
   ITeam,
   ITeamCorner,
@@ -64,14 +65,7 @@ const RESULT_CHIP: Record<MatchResult, { label: string; color: "success" | "defa
   [MatchResult.Loss]: { label: "П", color: "error" },
 };
 
-/** Месяц (0-based), с которого начинается новый футбольный сезон */
-const SEASON_START_MONTH = 6;
 const HTTP_NOT_FOUND = 404;
-
-const getCurrentSeason = (date = new Date()): string => {
-  const startYear = date.getMonth() >= SEASON_START_MONTH ? date.getFullYear() : date.getFullYear() - 1;
-  return `${startYear}/${String((startYear + 1) % 100).padStart(2, "0")}`;
-};
 
 const formatNumber = (value: number | null, suffix = "") =>
   value === null ? LABELS.EMPTY : `${value}${suffix}`;

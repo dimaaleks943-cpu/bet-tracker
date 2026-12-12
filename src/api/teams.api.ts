@@ -3,8 +3,10 @@ import { API_BASE_URL } from "../constants/api.consts";
 import {
   IResolveTeamParams,
   ITeam,
+  ITeamRef,
   ITeamSeasonMatch,
   ITeamSeasonStats,
+  ITeamSeasonStatsBatchItem,
 } from "../interfaces/team.interface";
 
 const API_ENDPOINTS = {
@@ -12,6 +14,7 @@ const API_ENDPOINTS = {
   RESOLVE: "/teams/resolve",
   SEASON_STATS: (id: number) => `/teams/${id}/season-stats`,
   SEASON_MATCHES: (id: number) => `/teams/${id}/season-matches`,
+  SEASON_STATS_BATCH: "/teams/season-stats/batch",
 } as const;
 
 export const getTeams = async (): Promise<ITeam[]> => {
@@ -57,6 +60,19 @@ export const getTeamSeasonMatches = async (
   const response = await axios.get<ITeamSeasonMatch[]>(
     `${API_BASE_URL}${API_ENDPOINTS.SEASON_MATCHES(teamId)}`,
     { params: { season, competition_code: competitionCode } }
+  );
+  return response.data;
+};
+
+/** Сезонная статистика сразу для нескольких команд по id football-data.org */
+export const getTeamsSeasonStatsBatch = async (
+  teams: ITeamRef[],
+  season: string,
+  competitionCode?: string
+): Promise<ITeamSeasonStatsBatchItem[]> => {
+  const response = await axios.post<ITeamSeasonStatsBatchItem[]>(
+    `${API_BASE_URL}${API_ENDPOINTS.SEASON_STATS_BATCH}`,
+    { season, competition_code: competitionCode, teams }
   );
   return response.data;
 };

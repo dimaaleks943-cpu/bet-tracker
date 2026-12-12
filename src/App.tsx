@@ -7,6 +7,7 @@ import { Bets } from "./pages/Bets/Bets";
 import { Budget } from "./pages/Budget/Budget";
 import { Football } from "./pages/Football/Football";
 import { FootballTeam } from "./pages/FootballTeam/FootballTeam";
+import { FootballRound } from "./pages/FootballRound/FootballRound";
 import { ROUTES } from "./constants/routes.consts";
 
 const HEADER_OFFSET_PT = "110px";
@@ -22,6 +23,7 @@ function App() {
           <Route path={ROUTES.BUDGET} element={<Budget />} />
           <Route path={ROUTES.FOOTBALL} element={<Football />} />
           <Route path={ROUTES.FOOTBALL_TEAM} element={<FootballTeam />} />
+          <Route path={ROUTES.FOOTBALL_ROUND} element={<FootballRound />} />
         </Routes>
       </Box>
     </Box>

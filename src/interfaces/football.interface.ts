@@ -72,3 +72,13 @@ export interface IFootballStandingsResponse {
 export interface IFootballCompetitionsResponse {
   competitions: IFootballCompetition[];
 }
+
+/** Месяц (0-based), с которого начинается новый футбольный сезон */
+const SEASON_START_MONTH = 6;
+
+/** Текущий сезон в формате нашей базы, например "2026/27" */
+export const getCurrentSeason = (date = new Date()): string => {
+  const startYear =
+    date.getMonth() >= SEASON_START_MONTH ? date.getFullYear() : date.getFullYear() - 1;
+  return `${startYear}/${String((startYear + 1) % 100).padStart(2, "0")}`;
+};
