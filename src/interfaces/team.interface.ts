@@ -36,8 +36,15 @@ export interface ITeamSeasonStats {
   lost_after_leading: number;
 }
 
+export enum MatchPeriod {
+  FirstHalf = "1H",
+  SecondHalf = "2H",
+  ExtraTimeFirst = "ET1",
+  ExtraTimeSecond = "ET2",
+}
+
 export interface ITeamCorner {
-  period: string;
+  period: MatchPeriod;
   minute: number;
   added_minute: number | null;
   goals_for_before: number;
@@ -61,7 +68,9 @@ export interface ITeamSeasonMatch {
   xg: number | null;
   comebacks: number;
   lost_after_leading: boolean;
+  /** Угловые команды и соперника по минутам (пусто, если хронология матча не собрана) */
   corners: ITeamCorner[];
+  opponent_corners: ITeamCorner[];
 }
 
 export interface IResolveTeamParams {

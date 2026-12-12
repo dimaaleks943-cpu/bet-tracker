@@ -2,14 +2,19 @@ import { useEffect, useState } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { Avatar, Box, CircularProgress, Link, Paper, Typography } from "@mui/material";
 import { getCompetitionMatches } from "../../api/football.api";
-import { getTeamsSeasonStatsBatch } from "../../api/teams.api";
+import { getTeamSeasonMatches, getTeamsSeasonStatsBatch } from "../../api/teams.api";
 import { buildFootballTeamRoute, ROUTES } from "../../constants/routes.consts";
 import {
   getCurrentSeason,
   IFootballMatch,
   IFootballTeam,
 } from "../../interfaces/football.interface";
-import { ITeamRef, ITeamSeasonStats } from "../../interfaces/team.interface";
+import { ITeam, ITeamRef, ITeamSeasonStats } from "../../interfaces/team.interface";
+import { buildCornerIntervals } from "./buildCornerIntervals";
+import { CornerIntervals } from "./components/CornerIntervals/CornerIntervals";
+import { RecentMatches } from "./components/RecentMatches/RecentMatches";
+import { IRecentMatch, ITeamCornerIntervals } from "./footballMatch.interface";
+import { getRecentMatches } from "./getRecentMatches";
 
 const LABELS = {
   BACK: "← К лигам",
@@ -81,6 +86,19 @@ const toTeamRef = (team: IFootballTeam): ITeamRef => ({
   crest_url: team.crest,
 });
 
+const SECTION_SX = { p: { xs: 2, sm: 3 }, mt: 2, border: 1, borderColor: "custom.border" } as const;
+
+/** Разбивка угловых по отрезкам; null — команды нет в нашей базе */
+const loadCornerIntervals = async (
+  team: ITeam | null,
+  season: string,
+  competition: string
+): Promise<ITeamCornerIntervals | null> => {
+  if (!team) return null;
+  const matches = await getTeamSeasonMatches(team.id, season, competition);
+  return buildCornerIntervals(matches);
+};
+
 const hasStats = (stats: ITeamSeasonStats | undefined): stats is ITeamSeasonStats =>
   Boolean(stats && stats.matches > 0);
 
@@ -134,6 +152,10 @@ export const FootballMatch = () => {
   const [competitionName, setCompetitionName] = useState("");
   const [homeStats, setHomeStats] = useState<ITeamSeasonStats>();
   const [awayStats, setAwayStats] = useState<ITeamSeasonStats>();
+  const [homeRecent, setHomeRecent] = useState<IRecentMatch[]>([]);
+  const [awayRecent, setAwayRecent] = useState<IRecentMatch[]>([]);
+  const [homeCorners, setHomeCorners] = useState<ITeamCornerIntervals | null>(null);
+  const [awayCorners, setAwayCorners] = useState<ITeamCornerIntervals | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -160,11 +182,19 @@ export const FootballMatch = () => {
           season,
           competition
         );
+        const [homeIntervals, awayIntervals] = await Promise.all([
+          loadCornerIntervals(home?.team ?? null, season, competition),
+          loadCornerIntervals(away?.team ?? null, season, competition),
+        ]);
         if (isCancelled) return;
         setCompetitionName(data.competition?.name ?? competition);
         setMatch(found);
         setHomeStats(home?.stats ?? undefined);
         setAwayStats(away?.stats ?? undefined);
+        setHomeRecent(getRecentMatches(data.matches, found.homeTeam.id, found.utcDate));
+        setAwayRecent(getRecentMatches(data.matches, found.awayTeam.id, found.utcDate));
+        setHomeCorners(homeIntervals);
+        setAwayCorners(awayIntervals);
       } catch (err) {
         if (isCancelled) return;
         console.error(LABELS.LOAD_ERROR, err);
@@ -226,58 +256,78 @@ export const FootballMatch = () => {
       )}
 
       {!isLoading && !error && match && (
-        <Paper sx={{ p: { xs: 2, sm: 3 }, border: 1, borderColor: "custom.border" }}>
-          <Typography variant="body2" color="text.secondary" align="center">
-            {subtitle}
-          </Typography>
-          <Typography variant="caption" color="text.secondary" align="center" sx={{ display: "block", mb: 3 }}>
-            {LABELS.HINT}
-          </Typography>
+        <>
+          <Paper sx={{ p: { xs: 2, sm: 3 }, border: 1, borderColor: "custom.border" }}>
+            <Typography variant="body2" color="text.secondary" align="center">
+              {subtitle}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" align="center" sx={{ display: "block", mb: 3 }}>
+              {LABELS.HINT}
+            </Typography>
 
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: "1fr auto 1fr",
-              alignItems: "center",
-              columnGap: 2,
-              rowGap: 1.5,
-            }}
-          >
-            <TeamHeader team={match.homeTeam} side="home" competition={competition} />
-            <Box sx={{ textAlign: "center" }}>
-              <Typography variant="h4" fontWeight={700}>
-                {formatScore(match)}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                {formatKickoff(match.utcDate)}
-              </Typography>
-            </Box>
-            <TeamHeader team={match.awayTeam} side="away" competition={competition} />
-
-            <Box sx={{ gridColumn: "1 / -1", borderBottom: 1, borderColor: "custom.border", my: 1 }} />
-
-            {STAT_ROWS.map((row) => (
-              <Box key={row.label} sx={{ display: "contents" }}>
-                <Box sx={{ textAlign: "left" }}>{renderValue(row, homeStats, awayStats)}</Box>
-                <Typography variant="body2" color="text.secondary" align="center">
-                  {row.label}
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: "1fr auto 1fr",
+                alignItems: "center",
+                columnGap: 2,
+                rowGap: 1.5,
+              }}
+            >
+              <TeamHeader team={match.homeTeam} side="home" competition={competition} />
+              <Box sx={{ textAlign: "center" }}>
+                <Typography variant="h4" fontWeight={700}>
+                  {formatScore(match)}
                 </Typography>
-                <Box sx={{ textAlign: "right" }}>{renderValue(row, awayStats, homeStats)}</Box>
+                <Typography variant="caption" color="text.secondary">
+                  {formatKickoff(match.utcDate)}
+                </Typography>
               </Box>
-            ))}
+              <TeamHeader team={match.awayTeam} side="away" competition={competition} />
 
-            {(!hasStats(homeStats) || !hasStats(awayStats)) && (
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                align="center"
-                sx={{ gridColumn: "1 / -1", mt: 1 }}
-              >
-                {LABELS.NO_STATS}
-              </Typography>
-            )}
-          </Box>
-        </Paper>
+              <Box sx={{ gridColumn: "1 / -1", borderBottom: 1, borderColor: "custom.border", my: 1 }} />
+
+              {STAT_ROWS.map((row) => (
+                <Box key={row.label} sx={{ display: "contents" }}>
+                  <Box sx={{ textAlign: "left" }}>{renderValue(row, homeStats, awayStats)}</Box>
+                  <Typography variant="body2" color="text.secondary" align="center">
+                    {row.label}
+                  </Typography>
+                  <Box sx={{ textAlign: "right" }}>{renderValue(row, awayStats, homeStats)}</Box>
+                </Box>
+              ))}
+
+              {(!hasStats(homeStats) || !hasStats(awayStats)) && (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  align="center"
+                  sx={{ gridColumn: "1 / -1", mt: 1 }}
+                >
+                  {LABELS.NO_STATS}
+                </Typography>
+              )}
+            </Box>
+          </Paper>
+
+          <Paper sx={SECTION_SX}>
+            <RecentMatches
+              homeTeam={match.homeTeam}
+              awayTeam={match.awayTeam}
+              homeMatches={homeRecent}
+              awayMatches={awayRecent}
+            />
+          </Paper>
+
+          <Paper sx={SECTION_SX}>
+            <CornerIntervals
+              homeTeam={match.homeTeam}
+              awayTeam={match.awayTeam}
+              home={homeCorners}
+              away={awayCorners}
+            />
+          </Paper>
+        </>
       )}
     </Box>
   );

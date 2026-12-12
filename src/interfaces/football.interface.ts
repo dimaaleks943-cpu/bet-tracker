@@ -18,8 +18,14 @@ export interface IFootballTeam {
   crest: string;
 }
 
+export enum FootballWinner {
+  HomeTeam = "HOME_TEAM",
+  AwayTeam = "AWAY_TEAM",
+  Draw = "DRAW",
+}
+
 export interface IFootballScore {
-  winner: string | null;
+  winner: FootballWinner | null;
   fullTime: { home: number | null; away: number | null };
 }
 
