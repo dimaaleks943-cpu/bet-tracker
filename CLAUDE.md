@@ -25,6 +25,7 @@ cd ../bet-tracker-api && .venv/bin/python -m uvicorn app.main:app --reload --por
 - `STRUCTURE.md` — структура `src/`, именование файлов. **Следовать при добавлении файлов.**
 - `PROJECT_RULES.md` — цвета только из `constants/color/`, без магических строк, enum + интерфейсы сущности в одном файле, константы одного файла — внутри файла. **Следовать всегда.**
 - `docs/DATA_COLLECTION.md` — откуда берутся данные о матчах и как собирать туры с SofaScore.
+- `.claude/agents/round-collector.md` — агент сбора туров («собери тур N»).
 - `../bet-tracker-api/CLAUDE.md` — схема базы и API.
 
 ## Страницы
