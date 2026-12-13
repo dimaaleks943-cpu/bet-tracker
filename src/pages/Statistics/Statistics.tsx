@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import {
   CartesianGrid,
+  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -37,6 +38,9 @@ const STATISTICS_LABELS = {
   TITLE: "Статистика",
   CHART_TITLE: "Прогресс баланса",
   BALANCE: "Баланс:",
+  DEPOSITED: "Депозит:",
+  LEGEND_BALANCE: "Баланс",
+  LEGEND_DEPOSITED: "Депозит",
   EVENT: "Событие:",
   FILTER_SPORT: "Спорт",
   FILTER_STATUS: "Статус",
@@ -54,11 +58,14 @@ const STATISTICS_LABELS = {
 const CHART_DATA_KEYS = {
   LABEL: "label",
   BALANCE: "balance",
+  DEPOSITED: "deposited",
 } as const;
 
 const CHART_CONFIG = {
   GRID_DASH: "3 3",
   LINE_TYPE: "monotone",
+  DEPOSIT_LINE_TYPE: "stepAfter",
+  DEPOSIT_DASH: "6 4",
   DOT_RADIUS: 4,
   LINE_WIDTH: 2,
 } as const;
@@ -252,6 +259,9 @@ export const Statistics = () => {
                           {STATISTICS_LABELS.BALANCE} {point.balance} {Currency.BYN}
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
+                          {STATISTICS_LABELS.DEPOSITED} {point.deposited} {Currency.BYN}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
                           {STATISTICS_LABELS.EVENT} {point.description}
                         </Typography>
                         {point.detail && (
@@ -263,7 +273,19 @@ export const Statistics = () => {
                   return null;
                 }}
               />
+              <Legend />
               <Line
+                name={STATISTICS_LABELS.LEGEND_DEPOSITED}
+                type={CHART_CONFIG.DEPOSIT_LINE_TYPE}
+                dataKey={CHART_DATA_KEYS.DEPOSITED}
+                stroke={theme.palette.text.secondary}
+                strokeWidth={CHART_CONFIG.LINE_WIDTH}
+                strokeDasharray={CHART_CONFIG.DEPOSIT_DASH}
+                dot={false}
+                activeDot={false}
+              />
+              <Line
+                name={STATISTICS_LABELS.LEGEND_BALANCE}
                 type={CHART_CONFIG.LINE_TYPE}
                 dataKey={CHART_DATA_KEYS.BALANCE}
                 stroke={theme.palette.custom.chartLine}

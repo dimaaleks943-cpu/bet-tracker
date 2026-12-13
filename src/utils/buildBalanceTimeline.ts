@@ -7,19 +7,34 @@ export interface IBalanceTimelinePoint {
   date: string;
   label: string;
   balance: number;
+  /** Net money put in so far: initial + deposits − withdrawals */
+  deposited: number;
   eventType: "bet" | "transaction";
   description: string;
   detail?: string;
 }
 
-const sortByDate = (a: { date: string }, b: { date: string }) =>
-  new Date(a.date).getTime() - new Date(b.date).getTime();
+type TimelineEvent = Omit<IBalanceTimelinePoint, "balance" | "deposited">;
+
+// Within one date: budget transactions first, then bets by id (creation order),
+// since bet dates have day precision only.
+const EVENT_TYPE_ORDER: Record<TimelineEvent["eventType"], number> = {
+  transaction: 0,
+  bet: 1,
+};
+
+const getEventNumericId = (event: TimelineEvent) => Number(event.id.split("-")[1]);
+
+const sortEvents = (a: TimelineEvent, b: TimelineEvent) =>
+  new Date(a.date).getTime() - new Date(b.date).getTime() ||
+  EVENT_TYPE_ORDER[a.eventType] - EVENT_TYPE_ORDER[b.eventType] ||
+  getEventNumericId(a) - getEventNumericId(b);
 
 export const buildBalanceTimeline = (
   bets: IBet[],
   transactions: ITransaction[]
 ): IBalanceTimelinePoint[] => {
-  const events: Array<Omit<IBalanceTimelinePoint, "balance">> = [];
+  const events: TimelineEvent[] = [];
 
   bets.forEach((bet) => {
     if (bet.status === BetStatus.Pending) {
@@ -46,9 +61,10 @@ export const buildBalanceTimeline = (
     });
   });
 
-  events.sort(sortByDate);
+  events.sort(sortEvents);
 
   let balance = 0;
+  let deposited = 0;
   const points: IBalanceTimelinePoint[] = [];
 
   events.forEach((event) => {
@@ -57,8 +73,10 @@ export const buildBalanceTimeline = (
       if (tx) {
         if (tx.type === TransactionType.Initial || tx.type === TransactionType.Deposit) {
           balance += tx.amount;
+          deposited += tx.amount;
         } else if (tx.type === TransactionType.Withdrawal) {
           balance -= tx.amount;
+          deposited -= tx.amount;
         }
       }
     } else {
@@ -71,6 +89,7 @@ export const buildBalanceTimeline = (
     points.push({
       ...event,
       balance: parseFloat(balance.toFixed(2)),
+      deposited: parseFloat(deposited.toFixed(2)),
     });
   });
 
