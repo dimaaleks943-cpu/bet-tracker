@@ -53,7 +53,8 @@ const LABELS = {
   COL_POSSESSION: "Влад.",
   COL_SHOTS: "Удары (в створ)",
   COL_XG: "xG",
-  COMEBACK_BADGE: "камбек",
+  COMEBACK_BADGE: "К",
+  COMEBACK_TITLE: "Камбеки",
   LOST_LEAD_BADGE: "упустили",
   NOT_FOUND: "Команда не найдена в нашей базе",
   NO_DATA: "Подробная статистика по этой команде ещё не собрана",
@@ -79,17 +80,11 @@ const RESULT_ROW_BG: Record<MatchResult, Record<ThemeMode, string>> = {
 const HTTP_NOT_FOUND = 404;
 
 const STANDINGS_TOTAL = "TOTAL";
-/** Название команды в таблице матчей — не длиннее этого */
-const SHORT_NAME_MAX_LENGTH = 5;
+const TLA_LENGTH = 3;
 
-/** Короткое название: shortName football-data, если влезает, иначе трёхбуквенный код, иначе обрезка */
-const toShortName = (name: string, footballTeam?: IFootballTeam) => {
-  if (footballTeam?.shortName && footballTeam.shortName.length <= SHORT_NAME_MAX_LENGTH) {
-    return footballTeam.shortName;
-  }
-  if (footballTeam?.tla) return footballTeam.tla;
-  return name.slice(0, SHORT_NAME_MAX_LENGTH);
-};
+/** Трёхбуквенный код команды из football-data; если его нет — первые три буквы названия */
+const toShortName = (name: string, footballTeam?: IFootballTeam) =>
+  footballTeam?.tla || name.slice(0, TLA_LENGTH).toUpperCase();
 
 const formatNumber = (value: number | null, suffix = "") =>
   value === null ? LABELS.EMPTY : `${value}${suffix}`;
@@ -347,7 +342,8 @@ export const FootballTeam = () => {
                               size="small"
                               variant="outlined"
                               color="success"
-                              label={`${LABELS.COMEBACK_BADGE}${match.comebacks > 1 ? ` ×${match.comebacks}` : ""}`}
+                              label={LABELS.COMEBACK_BADGE}
+                              title={`${LABELS.COMEBACK_TITLE}: ${match.comebacks}`}
                             />
                           )}
                           {match.lost_after_leading && (
