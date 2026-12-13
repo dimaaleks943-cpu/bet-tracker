@@ -56,6 +56,10 @@ export const SEMANTIC_COLORS = {
   winSoftLight: "#E8F5E9",
   winSoftDark: "#1B3D1F",
 
+  draw: PALETTE.warning,
+  drawSoftLight: "#FFF8D6",
+  drawSoftDark: "#3D381B",
+
   lose: PALETTE.error,
   loseSoftLight: "#FFEBEE",
   loseSoftDark: "#3D1B1B",

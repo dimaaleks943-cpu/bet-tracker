@@ -66,6 +66,9 @@ export interface ITeamSeasonMatch {
   shots: number | null;
   shots_on_target: number | null;
   xg: number | null;
+  opponent_shots: number | null;
+  opponent_shots_on_target: number | null;
+  opponent_xg: number | null;
   comebacks: number;
   lost_after_leading: boolean;
   /** Угловые команды и соперника по минутам (пусто, если хронология матча не собрана) */

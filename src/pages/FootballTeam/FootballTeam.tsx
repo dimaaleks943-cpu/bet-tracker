@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import {
   Avatar,
@@ -14,10 +14,12 @@ import {
   TableHead,
   TableRow,
   Typography,
+  useTheme,
 } from "@mui/material";
 import { isAxiosError } from "axios";
 import { getTeamSeasonMatches, getTeamSeasonStats, resolveTeam } from "../../api/teams.api";
 import { StatCard } from "../../components/StatCard/StatCard";
+import { SEMANTIC_COLORS } from "../../constants/color/color.consts";
 import { FOOTBALL_TEAM_QUERY, ROUTES } from "../../constants/routes.consts";
 import { getCurrentSeason } from "../../interfaces/football.interface";
 import {
@@ -27,6 +29,7 @@ import {
   ITeamSeasonStats,
   MatchResult,
 } from "../../interfaces/team.interface";
+import { ThemeMode } from "../../interfaces/theme.interface";
 
 const LABELS = {
   BACK: "← К лигам",
@@ -39,18 +42,16 @@ const LABELS = {
   SHOTS: "Удары / в створ, ср.",
   COMEBACKS: "Камбеки",
   LOST_AFTER_LEADING: "Проиграли, ведя в счёте",
-  MATCH_LIST: "Матчи сезона",
+  MATCH_LIST: "Матчи сезона (хозяева – гости)",
   COL_ROUND: "Тур",
   COL_DATE: "Дата",
-  COL_OPPONENT: "Соперник",
+  COL_MATCH: "Матч",
   COL_SCORE: "Счёт",
   COL_CORNERS: "Угловые",
   COL_CORNER_TIMES: "Угловые: минута и счёт",
   COL_POSSESSION: "Влад.",
-  COL_SHOTS: "Удары",
+  COL_SHOTS: "Удары (в створ)",
   COL_XG: "xG",
-  HOME: "Д",
-  AWAY: "Г",
   COMEBACK_BADGE: "камбек",
   LOST_LEAD_BADGE: "упустили",
   NOT_FOUND: "Команда не найдена в нашей базе",
@@ -65,6 +66,21 @@ const RESULT_CHIP: Record<MatchResult, { label: string; color: "success" | "defa
   [MatchResult.Loss]: { label: "П", color: "error" },
 };
 
+const RESULT_ROW_BG: Record<MatchResult, Record<ThemeMode, string>> = {
+  [MatchResult.Win]: {
+    [ThemeMode.Light]: SEMANTIC_COLORS.winSoftLight,
+    [ThemeMode.Dark]: SEMANTIC_COLORS.winSoftDark,
+  },
+  [MatchResult.Draw]: {
+    [ThemeMode.Light]: SEMANTIC_COLORS.drawSoftLight,
+    [ThemeMode.Dark]: SEMANTIC_COLORS.drawSoftDark,
+  },
+  [MatchResult.Loss]: {
+    [ThemeMode.Light]: SEMANTIC_COLORS.loseSoftLight,
+    [ThemeMode.Dark]: SEMANTIC_COLORS.loseSoftDark,
+  },
+};
+
 const HTTP_NOT_FOUND = 404;
 
 const formatNumber = (value: number | null, suffix = "") =>
@@ -72,6 +88,15 @@ const formatNumber = (value: number | null, suffix = "") =>
 
 const formatDate = (iso: string) =>
   new Date(`${iso}Z`).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+
+/** Пара значений «хозяева – гости»: value — показатель просматриваемой команды */
+const toHomeAway = <T,>(isHome: boolean, value: T, opponentValue: T): [T, T] =>
+  isHome ? [value, opponentValue] : [opponentValue, value];
+
+const formatPair = (pair: [number | null, number | null], separator = "–", suffix = "") =>
+  `${formatNumber(pair[0], suffix)}${separator}${formatNumber(pair[1], suffix)}`;
+
+const POSSESSION_TOTAL = 100;
 
 const formatCornerMinute = (corner: ITeamCorner) =>
   corner.added_minute ? `${corner.minute}+${corner.added_minute}'` : `${corner.minute}'`;
@@ -89,6 +114,13 @@ export const FootballTeam = () => {
   const [matches, setMatches] = useState<ITeamSeasonMatch[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const themeMode = useTheme().palette.mode as ThemeMode;
+
+  // Последняя сыгранная игра — первой
+  const sortedMatches = useMemo(
+    () => [...matches].sort((a, b) => b.kickoff_at.localeCompare(a.kickoff_at)),
+    [matches]
+  );
 
   // При переходе из таблицы лиги страница сохраняет прокрутку — начинаем сверху
   useEffect(() => {
@@ -223,7 +255,7 @@ export const FootballTeam = () => {
                 <TableRow>
                   <TableCell>{LABELS.COL_ROUND}</TableCell>
                   <TableCell>{LABELS.COL_DATE}</TableCell>
-                  <TableCell>{LABELS.COL_OPPONENT}</TableCell>
+                  <TableCell>{LABELS.COL_MATCH}</TableCell>
                   <TableCell align="center">{LABELS.COL_SCORE}</TableCell>
                   <TableCell align="center">{LABELS.COL_CORNERS}</TableCell>
                   <TableCell>{LABELS.COL_CORNER_TIMES}</TableCell>
@@ -233,25 +265,43 @@ export const FootballTeam = () => {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {matches.map((match) => {
+                {sortedMatches.map((match) => {
                   const resultChip = RESULT_CHIP[match.result];
+                  const pair = <T,>(value: T, opponentValue: T) =>
+                    toHomeAway(match.is_home, value, opponentValue);
+                  const ownTeam = { name: title, crest: crestUrl };
+                  const opponent = { name: match.opponent.name, crest: match.opponent.crest_url ?? undefined };
+                  const [home, away] = pair(ownTeam, opponent);
+                  const opponentPossession =
+                    match.possession === null ? null : POSSESSION_TOTAL - match.possession;
+                  const [homeGoals, awayGoals] = pair(match.goals_for, match.goals_against);
                   return (
-                    <TableRow key={match.match_id} hover>
+                    <TableRow
+                      key={match.match_id}
+                      sx={{ bgcolor: RESULT_ROW_BG[match.result][themeMode] }}
+                    >
                       <TableCell>{match.matchday ?? LABELS.EMPTY}</TableCell>
                       <TableCell>{formatDate(match.kickoff_at)}</TableCell>
                       <TableCell>
-                        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                          <Typography variant="caption" color="text.secondary">
-                            {match.is_home ? LABELS.HOME : LABELS.AWAY}
-                          </Typography>
-                          <Avatar src={match.opponent.crest_url ?? undefined} sx={{ width: 24, height: 24 }} />
-                          {match.opponent.name}
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                          {[home, away].map((side, index) => (
+                            <Box key={index} sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                              {index > 0 && <Typography color="text.secondary">–</Typography>}
+                              <Avatar src={side.crest} sx={{ width: 22, height: 22 }} />
+                              <Typography
+                                variant="body2"
+                                fontWeight={side === ownTeam ? 700 : 400}
+                              >
+                                {side.name}
+                              </Typography>
+                            </Box>
+                          ))}
                         </Box>
                       </TableCell>
                       <TableCell align="center">
                         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 1 }}>
                           <Typography fontWeight={700}>
-                            {match.goals_for}:{match.goals_against}
+                            {homeGoals}:{awayGoals}
                           </Typography>
                           <Chip size="small" label={resultChip.label} color={resultChip.color} />
                           {match.comebacks > 0 && (
@@ -268,25 +318,36 @@ export const FootballTeam = () => {
                         </Box>
                       </TableCell>
                       <TableCell align="center">
-                        {formatNumber(match.corners_for)}–{formatNumber(match.corners_against)}
+                        {formatPair(pair(match.corners_for, match.corners_against))}
                       </TableCell>
                       <TableCell>
                         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                          {match.corners.map((corner, index) => (
-                            <Chip
-                              key={index}
-                              size="small"
-                              variant="outlined"
-                              label={`${formatCornerMinute(corner)} ${corner.goals_for_before}:${corner.goals_against_before}`}
-                            />
-                          ))}
+                          {match.corners.map((corner, index) => {
+                            const [homeBefore, awayBefore] = pair(
+                              corner.goals_for_before,
+                              corner.goals_against_before
+                            );
+                            return (
+                              <Chip
+                                key={index}
+                                size="small"
+                                variant="outlined"
+                                label={`${formatCornerMinute(corner)} ${homeBefore}:${awayBefore}`}
+                              />
+                            );
+                          })}
                         </Box>
                       </TableCell>
-                      <TableCell align="center">{formatNumber(match.possession, "%")}</TableCell>
                       <TableCell align="center">
-                        {formatNumber(match.shots)} / {formatNumber(match.shots_on_target)}
+                        {formatPair(pair(match.possession, opponentPossession), "–", "%")}
                       </TableCell>
-                      <TableCell align="center">{formatNumber(match.xg)}</TableCell>
+                      <TableCell align="center">
+                        {formatPair(pair(match.shots, match.opponent_shots))} (
+                        {formatPair(pair(match.shots_on_target, match.opponent_shots_on_target))})
+                      </TableCell>
+                      <TableCell align="center">
+                        {formatPair(pair(match.xg, match.opponent_xg))}
+                      </TableCell>
                     </TableRow>
                   );
                 })}
