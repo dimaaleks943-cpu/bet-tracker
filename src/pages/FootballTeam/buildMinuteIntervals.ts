@@ -1,8 +1,10 @@
+import { StatsPeriod } from "../../interfaces/match.interface";
 import {
   findMinuteIntervalIndex,
   IMinuteEventSource,
   ITeamMatchEvent,
   ITeamSeasonMatch,
+  MatchPeriod,
   MINUTE_INTERVALS,
 } from "../../interfaces/team.interface";
 import {
@@ -11,6 +13,12 @@ import {
 } from "./footballTeam.interface";
 
 const PERCENT = 100;
+
+/** Тайм фильтра → тайм событий; для «Общее» показываем все отрезки */
+const HALF_BY_STATS_PERIOD: Partial<Record<StatsPeriod, MatchPeriod>> = {
+  [StatsPeriod.FirstHalf]: MatchPeriod.FirstHalf,
+  [StatsPeriod.SecondHalf]: MatchPeriod.SecondHalf,
+};
 
 const countByInterval = (events: ITeamMatchEvent[]) => {
   const counts = MINUTE_INTERVALS.map(() => 0);
@@ -30,10 +38,13 @@ const summarize = (values: number[]): IMinuteIntervalSide => {
   };
 };
 
+/** matches — уже отфильтрованная выборка (дома/в гостях, соперники); period — какие отрезки показывать */
 export const buildMinuteIntervals = (
   matches: ITeamSeasonMatch[],
-  source: IMinuteEventSource
+  source: IMinuteEventSource,
+  period: StatsPeriod = StatsPeriod.All
 ): IMinuteIntervals => {
+  const half = HALF_BY_STATS_PERIOD[period];
   const sample = matches.filter(source.isComplete);
   const teamCounts = sample.map((match) => countByInterval(source.team(match)));
   const opponentCounts = sample.map((match) => countByInterval(source.opponent(match)));
@@ -44,11 +55,18 @@ export const buildMinuteIntervals = (
     rows:
       sample.length === 0
         ? []
-        : MINUTE_INTERVALS.map((interval, index) => ({
-            label: interval.label,
-            isAddedTime: interval.isAddedTime,
-            team: summarize(teamCounts.map((counts) => counts[index])),
-            opponent: summarize(opponentCounts.map((counts) => counts[index])),
-          })),
+        : MINUTE_INTERVALS.flatMap((interval, index) =>
+            // Выбран тайм — отрезки только этого тайма
+            half && interval.period !== half
+              ? []
+              : [
+                  {
+                    label: interval.label,
+                    isAddedTime: interval.isAddedTime,
+                    team: summarize(teamCounts.map((counts) => counts[index])),
+                    opponent: summarize(opponentCounts.map((counts) => counts[index])),
+                  },
+                ]
+          ),
   };
 };

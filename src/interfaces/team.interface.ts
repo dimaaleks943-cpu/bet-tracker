@@ -6,6 +6,11 @@ export interface ITeam {
   crest_url: string | null;
 }
 
+/** Соперник в матче сезона: external_id — id football-data (null, если команда ещё не связана) */
+export interface ITeamSeasonMatchOpponent extends ITeam {
+  external_id: number | null;
+}
+
 export enum MatchResult {
   Win = "W",
   Draw = "D",
@@ -79,7 +84,7 @@ export interface ITeamSeasonMatch {
   matchday: number | null;
   kickoff_at: string;
   is_home: boolean;
-  opponent: ITeam;
+  opponent: ITeamSeasonMatchOpponent;
   goals_for: number;
   goals_against: number;
   result: MatchResult;

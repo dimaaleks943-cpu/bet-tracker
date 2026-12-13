@@ -72,6 +72,8 @@ const LABELS = {
   COMEBACKS_TITLE: "Камбеки",
   LOST_AFTER_LEADING_TITLE: "Проиграли, ведя в счёте",
   MATCH_LIST: "Матчи сезона (хозяева – гости)",
+  MATCH_LIST_FULL_MATCH: "счёт и статистика — за весь матч",
+  NO_FILTERED_MATCHES: "Нет матчей под выбранные фильтры",
   GOALS_BY_MINUTE: "Голы по отрезкам матча — % матчей",
   CORNERS_BY_MINUTE: "Угловые по отрезкам матча — % матчей",
   TEAM_GOALS: "Забивает",
@@ -92,7 +94,7 @@ const LABELS = {
   TIMELINE_ARIA: "Хронология голов и угловых",
   COMEBACK_BADGE: "К",
   COMEBACK_TITLE: "Камбеки",
-  LOST_LEAD_BADGE: "упустили",
+  LOST_LEAD_BADGE: "З",
   NOT_FOUND: "Команда не найдена в нашей базе",
   NO_DATA: "Подробная статистика по этой команде ещё не собрана",
   LOAD_ERROR: "Не удалось загрузить статистику команды",
@@ -169,6 +171,8 @@ const formatPair = (pair: [number | null, number | null], separator = "–", suf
   `${formatNumber(pair[0], suffix)}${separator}${formatNumber(pair[1], suffix)}`;
 
 const POSSESSION_TOTAL = 100;
+/** Колонок в таблице матчей: тур, дата, матч, счёт, угловые, минуты угловых, владение, удары, xG */
+const TABLE_COLUMNS = 9;
 
 const formatCornerMinute = (corner: ITeamMatchEvent) =>
   corner.added_minute ? `${corner.minute}+${corner.added_minute}'` : `${corner.minute}'`;
@@ -202,14 +206,6 @@ export const FootballTeam = () => {
   const themeMode = useTheme().palette.mode as ThemeMode;
   const navigate = useNavigate();
 
-  const goalIntervals = useMemo(() => buildMinuteIntervals(matches, GOAL_EVENTS), [matches]);
-  const cornerIntervals = useMemo(() => buildMinuteIntervals(matches, CORNER_EVENTS), [matches]);
-
-  // Последняя сыгранная игра — первой
-  const sortedMatches = useMemo(
-    () => [...matches].sort((a, b) => b.kickoff_at.localeCompare(a.kickoff_at)),
-    [matches]
-  );
 
   // При переходе из таблицы лиги страница сохраняет прокрутку — начинаем сверху
   useEffect(() => {
@@ -230,6 +226,32 @@ export const FootballTeam = () => {
       .filter((id) => id !== Number(externalId))
       .sort((a, b) => a - b);
   }, [standings, positionFrom, effectivePositionTo, lastPosition, externalId]);
+
+  // Матчи под фильтры «Хозяева/Гости» и «Соперники» — для графиков и таблицы матчей
+  const filteredMatches = useMemo(
+    () =>
+      matches.filter(
+        (match) =>
+          (venue === StatsVenue.All || match.is_home === (venue === StatsVenue.Home)) &&
+          (!opponentIds ||
+            (match.opponent.external_id !== null && opponentIds.includes(match.opponent.external_id)))
+      ),
+    [matches, venue, opponentIds]
+  );
+  // Графики учитывают и тайм: показывают только его отрезки
+  const goalIntervals = useMemo(
+    () => buildMinuteIntervals(filteredMatches, GOAL_EVENTS, period),
+    [filteredMatches, period]
+  );
+  const cornerIntervals = useMemo(
+    () => buildMinuteIntervals(filteredMatches, CORNER_EVENTS, period),
+    [filteredMatches, period]
+  );
+  // Таблица матчей: тайм на неё не влияет; последняя сыгранная игра — первой
+  const sortedMatches = useMemo(
+    () => [...filteredMatches].sort((a, b) => b.kickoff_at.localeCompare(a.kickoff_at)),
+    [filteredMatches]
+  );
 
   // Таблица лиги football-data: короткие названия, коды и текущие места (не критично, если не загрузится)
   useEffect(() => {
@@ -537,9 +559,17 @@ export const FootballTeam = () => {
             />
           </Box>
 
-          <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-            {LABELS.MATCH_LIST}
-          </Typography>
+          <Box sx={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", columnGap: 1.5, mb: 2 }}>
+            <Typography variant="subtitle1" fontWeight={600}>
+              {LABELS.MATCH_LIST}
+            </Typography>
+            {/* Фильтр тайма к таблице не применяется — напоминаем, когда он выбран */}
+            {period !== StatsPeriod.All && (
+              <Typography variant="body2" color="text.secondary">
+                {LABELS.MATCH_LIST_FULL_MATCH}
+              </Typography>
+            )}
+          </Box>
           <TableContainer component={Paper} sx={{ border: 1, borderColor: "custom.border" }}>
             <Table size="small">
               <TableHead>
@@ -556,6 +586,13 @@ export const FootballTeam = () => {
                 </TableRow>
               </TableHead>
               <TableBody>
+                {sortedMatches.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={TABLE_COLUMNS} align="center" sx={{ color: "text.secondary", py: 3 }}>
+                      {LABELS.NO_FILTERED_MATCHES}
+                    </TableCell>
+                  </TableRow>
+                )}
                 {sortedMatches.map((match) => {
                   const pair = <T,>(value: T, opponentValue: T) =>
                     toHomeAway(match.is_home, value, opponentValue);
@@ -653,7 +690,13 @@ export const FootballTeam = () => {
                             />
                           )}
                           {match.lost_after_leading && (
-                            <Chip size="small" variant="outlined" color="error" label={LABELS.LOST_LEAD_BADGE} />
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              color="error"
+                              label={LABELS.LOST_LEAD_BADGE}
+                              title={LABELS.LOST_AFTER_LEADING_TITLE}
+                            />
                           )}
                         </Box>
                       </TableCell>
