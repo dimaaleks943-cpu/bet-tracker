@@ -13,6 +13,9 @@ declare module "@mui/material/styles" {
       chartLine: string;
       chartGrid: string;
       chartTooltip: string;
+      /** Двухсерийные графики «команда / соперники» */
+      chartSeriesTeam: string;
+      chartSeriesOpponent: string;
     };
     betStatus: {
       win: string;
@@ -31,6 +34,8 @@ declare module "@mui/material/styles" {
       chartLine?: string;
       chartGrid?: string;
       chartTooltip?: string;
+      chartSeriesTeam?: string;
+      chartSeriesOpponent?: string;
     };
     betStatus?: {
       win?: string;

@@ -31,6 +31,8 @@ export const LIGHT_THEME = {
   chartLine: PALETTE.primary,
   chartGrid: "#E5E5EA",
   chartTooltip: "#FFFFFF",
+  chartSeriesTeam: PALETTE.primary,
+  chartSeriesOpponent: "#D9742B",
 } as const;
 
 export const DARK_THEME = {
@@ -49,6 +51,8 @@ export const DARK_THEME = {
   chartLine: PALETTE.primaryDark,
   chartGrid: "#2F3B47",
   chartTooltip: "#242F3D",
+  chartSeriesTeam: "#4FA3E6",
+  chartSeriesOpponent: "#D97F3D",
 } as const;
 
 export const SEMANTIC_COLORS = {

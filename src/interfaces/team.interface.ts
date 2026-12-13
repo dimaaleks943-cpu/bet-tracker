@@ -43,7 +43,7 @@ export enum MatchPeriod {
   ExtraTimeSecond = "ET2",
 }
 
-export interface ITeamCorner {
+export interface ITeamMatchEvent {
   period: MatchPeriod;
   minute: number;
   added_minute: number | null;
@@ -72,8 +72,11 @@ export interface ITeamSeasonMatch {
   comebacks: number;
   lost_after_leading: boolean;
   /** Угловые команды и соперника по минутам (пусто, если хронология матча не собрана) */
-  corners: ITeamCorner[];
-  opponent_corners: ITeamCorner[];
+  corners: ITeamMatchEvent[];
+  opponent_corners: ITeamMatchEvent[];
+  /** Голы команды и соперника по минутам (пенальти и автоголы — на команду, которой засчитан) */
+  goals: ITeamMatchEvent[];
+  opponent_goals: ITeamMatchEvent[];
 }
 
 export interface IResolveTeamParams {

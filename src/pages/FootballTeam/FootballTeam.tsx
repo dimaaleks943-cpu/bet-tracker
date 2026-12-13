@@ -25,12 +25,14 @@ import { FOOTBALL_TEAM_QUERY, ROUTES } from "../../constants/routes.consts";
 import { getCurrentSeason, IFootballTeam } from "../../interfaces/football.interface";
 import {
   ITeam,
-  ITeamCorner,
+  ITeamMatchEvent,
   ITeamSeasonMatch,
   ITeamSeasonStats,
   MatchResult,
 } from "../../interfaces/team.interface";
 import { ThemeMode } from "../../interfaces/theme.interface";
+import { buildMinuteIntervals, CORNER_EVENTS, GOAL_EVENTS } from "./buildMinuteIntervals";
+import { MinuteChart } from "./components/MinuteChart/MinuteChart";
 
 const LABELS = {
   BACK: "← К лигам",
@@ -44,6 +46,12 @@ const LABELS = {
   COMEBACKS: "Камбеки",
   LOST_AFTER_LEADING: "Проиграли, ведя в счёте",
   MATCH_LIST: "Матчи сезона (хозяева – гости)",
+  GOALS_BY_MINUTE: "Голы по отрезкам матча — % матчей",
+  CORNERS_BY_MINUTE: "Угловые по отрезкам матча — % матчей",
+  TEAM_GOALS: "Забивает",
+  OPPONENT_GOALS: "Пропускает",
+  TEAM_CORNERS: "Подаёт",
+  OPPONENT_CORNERS: "Соперники подают",
   COL_ROUND: "Тур",
   COL_DATE: "Дата",
   COL_MATCH: "Матч",
@@ -101,7 +109,7 @@ const formatPair = (pair: [number | null, number | null], separator = "–", suf
 
 const POSSESSION_TOTAL = 100;
 
-const formatCornerMinute = (corner: ITeamCorner) =>
+const formatCornerMinute = (corner: ITeamMatchEvent) =>
   corner.added_minute ? `${corner.minute}+${corner.added_minute}'` : `${corner.minute}'`;
 
 export const FootballTeam = () => {
@@ -119,6 +127,9 @@ export const FootballTeam = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const themeMode = useTheme().palette.mode as ThemeMode;
+
+  const goalIntervals = useMemo(() => buildMinuteIntervals(matches, GOAL_EVENTS), [matches]);
+  const cornerIntervals = useMemo(() => buildMinuteIntervals(matches, CORNER_EVENTS), [matches]);
 
   // Последняя сыгранная игра — первой
   const sortedMatches = useMemo(
@@ -266,6 +277,28 @@ export const FootballTeam = () => {
               label={LABELS.LOST_AFTER_LEADING}
               value={String(stats.lost_after_leading)}
               color="error"
+            />
+          </Box>
+
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" },
+              gap: 2,
+              mb: 4,
+            }}
+          >
+            <MinuteChart
+              title={LABELS.GOALS_BY_MINUTE}
+              teamLabel={LABELS.TEAM_GOALS}
+              opponentLabel={LABELS.OPPONENT_GOALS}
+              data={goalIntervals}
+            />
+            <MinuteChart
+              title={LABELS.CORNERS_BY_MINUTE}
+              teamLabel={LABELS.TEAM_CORNERS}
+              opponentLabel={LABELS.OPPONENT_CORNERS}
+              data={cornerIntervals}
             />
           </Box>
 

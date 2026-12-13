@@ -1,4 +1,4 @@
-import { ITeamCorner, ITeamSeasonMatch, MatchPeriod } from "../../interfaces/team.interface";
+import { ITeamMatchEvent, ITeamSeasonMatch, MatchPeriod } from "../../interfaces/team.interface";
 import {
   ICornerInterval,
   ICornerIntervalValues,
@@ -17,13 +17,13 @@ const CORNER_INTERVALS: ICornerInterval[] = [
   { label: "75–90", period: MatchPeriod.SecondHalf, maxMinute: Infinity },
 ];
 
-const findIntervalIndex = (corner: ITeamCorner) =>
+const findIntervalIndex = (corner: ITeamMatchEvent) =>
   CORNER_INTERVALS.findIndex(
     (interval) => interval.period === corner.period && corner.minute <= interval.maxMinute
   );
 
 /** Число угловых в каждом отрезке одного матча; угловые в доп. таймах не учитываются */
-const countByInterval = (corners: ITeamCorner[]) => {
+const countByInterval = (corners: ITeamMatchEvent[]) => {
   const counts = CORNER_INTERVALS.map(() => 0);
   corners.forEach((corner) => {
     const index = findIntervalIndex(corner);

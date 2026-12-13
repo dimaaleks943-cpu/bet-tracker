@@ -33,6 +33,8 @@ export const createAppTheme = (mode: ThemeMode) => {
         chartLine: tokens.chartLine,
         chartGrid: tokens.chartGrid,
         chartTooltip: tokens.chartTooltip,
+        chartSeriesTeam: tokens.chartSeriesTeam,
+        chartSeriesOpponent: tokens.chartSeriesOpponent,
       },
       betStatus: {
         win: SEMANTIC_COLORS.win,
