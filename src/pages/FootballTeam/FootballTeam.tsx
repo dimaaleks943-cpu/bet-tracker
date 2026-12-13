@@ -13,6 +13,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
   useTheme,
 } from "@mui/material";
@@ -37,6 +38,7 @@ import {
 } from "../../interfaces/team.interface";
 import { ThemeMode } from "../../interfaces/theme.interface";
 import { buildMinuteIntervals, CORNER_EVENTS, GOAL_EVENTS } from "./buildMinuteIntervals";
+import { MatchTimeline } from "./components/MatchTimeline/MatchTimeline";
 import { MinuteChart } from "./components/MinuteChart/MinuteChart";
 
 const LABELS = {
@@ -68,6 +70,8 @@ const LABELS = {
   COL_POSSESSION: "Влад.",
   COL_SHOTS: "Удары (в створ)",
   COL_XG: "xG",
+  TIMELINE_ICON: "i",
+  TIMELINE_ARIA: "Хронология голов и угловых",
   COMEBACK_BADGE: "К",
   COMEBACK_TITLE: "Камбеки",
   LOST_LEAD_BADGE: "упустили",
@@ -434,21 +438,71 @@ export const FootballTeam = () => {
                         {formatPair(pair(match.corners_for, match.corners_against))}
                       </TableCell>
                       <TableCell>
-                        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                          {match.corners.map((corner, index) => {
-                            const [homeBefore, awayBefore] = pair(
-                              corner.goals_for_before,
-                              corner.goals_against_before
-                            );
-                            return (
-                              <Chip
-                                key={index}
-                                size="small"
-                                variant="outlined"
-                                label={`${formatCornerMinute(corner)} ${homeBefore}:${awayBefore}`}
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, flex: 1 }}>
+                            {match.corners.map((corner, index) => {
+                              const [homeBefore, awayBefore] = pair(
+                                corner.goals_for_before,
+                                corner.goals_against_before
+                              );
+                              return (
+                                <Chip
+                                  key={index}
+                                  size="small"
+                                  variant="outlined"
+                                  label={`${formatCornerMinute(corner)} ${homeBefore}:${awayBefore}`}
+                                />
+                              );
+                            })}
+                          </Box>
+                          <Tooltip
+                            placement="left"
+                            slotProps={{
+                              tooltip: {
+                                sx: {
+                                  maxWidth: "none",
+                                  bgcolor: "custom.chartTooltip",
+                                  color: "text.primary",
+                                  border: 1,
+                                  borderColor: "custom.border",
+                                  p: 1.5,
+                                },
+                              },
+                            }}
+                            title={
+                              <MatchTimeline
+                                match={match}
+                                home={{ name: home.name, crest: home.crest, isOwn: home === ownTeam }}
+                                away={{ name: away.name, crest: away.crest, isOwn: away === ownTeam }}
                               />
-                            );
-                          })}
+                            }
+                          >
+                            <Box
+                              component="span"
+                              tabIndex={0}
+                              aria-label={LABELS.TIMELINE_ARIA}
+                              sx={{
+                                flexShrink: 0,
+                                width: 20,
+                                height: 20,
+                                borderRadius: "50%",
+                                border: 1,
+                                borderColor: "text.secondary",
+                                color: "text.secondary",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                fontSize: 12,
+                                fontWeight: 700,
+                                fontStyle: "italic",
+                                fontFamily: "Georgia, serif",
+                                cursor: "help",
+                                "&:hover": { color: "primary.main", borderColor: "primary.main" },
+                              }}
+                            >
+                              {LABELS.TIMELINE_ICON}
+                            </Box>
+                          </Tooltip>
                         </Box>
                       </TableCell>
                       <TableCell align="center">
