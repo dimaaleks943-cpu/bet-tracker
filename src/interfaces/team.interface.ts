@@ -27,6 +27,9 @@ export interface ITeamSeasonStats {
   losses: number;
   goals_for: number;
   goals_against: number;
+  /** Голы за матч: всего / среднее / медиана */
+  goals_for_distribution: IDistributionStat;
+  goals_against_distribution: IDistributionStat;
   corners_for: IDistributionStat;
   corners_against: IDistributionStat;
   avg_possession: number | null;

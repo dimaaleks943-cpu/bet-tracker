@@ -21,9 +21,14 @@ import { getCompetitionStandings } from "../../api/football.api";
 import { getTeamSeasonMatches, getTeamSeasonStats, resolveTeam } from "../../api/teams.api";
 import { StatCard } from "../../components/StatCard/StatCard";
 import { SEMANTIC_COLORS } from "../../constants/color/color.consts";
-import { FOOTBALL_TEAM_QUERY, ROUTES } from "../../constants/routes.consts";
+import {
+  buildFootballTeamRoute,
+  FOOTBALL_TEAM_QUERY,
+  ROUTES,
+} from "../../constants/routes.consts";
 import { getCurrentSeason, IFootballTeam } from "../../interfaces/football.interface";
 import {
+  IDistributionStat,
   ITeam,
   ITeamMatchEvent,
   ITeamSeasonMatch,
@@ -38,13 +43,15 @@ const LABELS = {
   BACK: "← К лигам",
   SEASON: "Сезон",
   MATCHES: "Матчи (В-Н-П)",
-  GOALS: "Голы (забито:пропущено)",
+  GOALS_FOR: "Голы забито (всего / ср. / медиана)",
+  GOALS_AGAINST: "Голы пропущено (всего / ср. / медиана)",
   CORNERS_FOR: "Угловые за (ср. / медиана)",
   CORNERS_AGAINST: "Угловые против (ср. / медиана)",
   POSSESSION: "Владение, ср.",
   SHOTS: "Удары / в створ, ср.",
-  COMEBACKS: "Камбеки",
-  LOST_AFTER_LEADING: "Проиграли, ведя в счёте",
+  COMEBACKS: "Камбеки / проиграли, ведя в счёте",
+  COMEBACKS_TITLE: "Камбеки",
+  LOST_AFTER_LEADING_TITLE: "Проиграли, ведя в счёте",
   MATCH_LIST: "Матчи сезона (хозяева – гости)",
   GOALS_BY_MINUTE: "Голы по отрезкам матча — % матчей",
   CORNERS_BY_MINUTE: "Угловые по отрезкам матча — % матчей",
@@ -96,6 +103,9 @@ const toShortName = (name: string, footballTeam?: IFootballTeam) =>
 
 const formatNumber = (value: number | null, suffix = "") =>
   value === null ? LABELS.EMPTY : `${value}${suffix}`;
+
+const formatDistribution = (stat: IDistributionStat) =>
+  `${stat.total} / ${formatNumber(stat.avg)} / ${formatNumber(stat.median)}`;
 
 const formatDate = (iso: string) =>
   new Date(`${iso}Z`).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
@@ -248,7 +258,7 @@ export const FootballTeam = () => {
           <Box
             sx={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))",
               gap: 2,
               mb: 4,
             }}
@@ -257,7 +267,11 @@ export const FootballTeam = () => {
               label={LABELS.MATCHES}
               value={`${stats.matches} (${stats.wins}-${stats.draws}-${stats.losses})`}
             />
-            <StatCard label={LABELS.GOALS} value={`${stats.goals_for}:${stats.goals_against}`} />
+            <StatCard label={LABELS.GOALS_FOR} value={formatDistribution(stats.goals_for_distribution)} />
+            <StatCard
+              label={LABELS.GOALS_AGAINST}
+              value={formatDistribution(stats.goals_against_distribution)}
+            />
             <StatCard
               label={LABELS.CORNERS_FOR}
               value={`${formatNumber(stats.corners_for.avg)} / ${formatNumber(stats.corners_for.median)}`}
@@ -272,11 +286,19 @@ export const FootballTeam = () => {
               label={LABELS.SHOTS}
               value={`${formatNumber(stats.avg_shots)} / ${formatNumber(stats.avg_shots_on_target)}`}
             />
-            <StatCard label={LABELS.COMEBACKS} value={String(stats.comebacks)} color="success" />
             <StatCard
-              label={LABELS.LOST_AFTER_LEADING}
-              value={String(stats.lost_after_leading)}
-              color="error"
+              label={LABELS.COMEBACKS}
+              value={
+                <>
+                  <Box component="span" title={LABELS.COMEBACKS_TITLE} sx={{ color: "success.main" }}>
+                    {stats.comebacks}
+                  </Box>
+                  {" / "}
+                  <Box component="span" title={LABELS.LOST_AFTER_LEADING_TITLE} sx={{ color: "error.main" }}>
+                    {stats.lost_after_leading}
+                  </Box>
+                </>
+              }
             />
           </Box>
 
@@ -324,17 +346,28 @@ export const FootballTeam = () => {
                 {sortedMatches.map((match) => {
                   const pair = <T,>(value: T, opponentValue: T) =>
                     toHomeAway(match.is_home, value, opponentValue);
+                  const opponentLeagueTeam = findLeagueTeam(
+                    match.opponent.name,
+                    match.opponent.crest_url
+                  );
                   const ownTeam = {
+                    route: undefined as string | undefined,
                     name: title,
                     shortName: toShortName(title, findLeagueTeam(title, crestUrl)),
                     crest: crestUrl,
                   };
                   const opponent = {
+                    // Переход на страницу соперника — по id football-data из таблицы лиги
+                    route:
+                      opponentLeagueTeam && competitionCode
+                        ? buildFootballTeamRoute(opponentLeagueTeam.id, {
+                            name: opponentLeagueTeam.name,
+                            competition: competitionCode,
+                            crest: opponentLeagueTeam.crest,
+                          })
+                        : undefined,
                     name: match.opponent.name,
-                    shortName: toShortName(
-                      match.opponent.name,
-                      findLeagueTeam(match.opponent.name, match.opponent.crest_url)
-                    ),
+                    shortName: toShortName(match.opponent.name, opponentLeagueTeam),
                     crest: match.opponent.crest_url ?? undefined,
                   };
                   const [home, away] = pair(ownTeam, opponent);
@@ -353,14 +386,26 @@ export const FootballTeam = () => {
                           {[home, away].map((side, index) => (
                             <Box key={index} sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
                               {index > 0 && <Typography color="text.secondary">–</Typography>}
-                              <Avatar src={side.crest} sx={{ width: 22, height: 22 }} />
-                              <Typography
-                                variant="body2"
+                              <Box
+                                {...(side.route
+                                  ? { component: RouterLink, to: side.route }
+                                  : {})}
                                 title={side.name}
-                                fontWeight={side === ownTeam ? 700 : 400}
+                                sx={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 0.75,
+                                  color: "text.primary",
+                                  ...(side.route && {
+                                    "&:hover": { color: "primary.main", textDecoration: "underline" },
+                                  }),
+                                }}
                               >
-                                {side.shortName}
-                              </Typography>
+                                <Avatar src={side.crest} sx={{ width: 22, height: 22 }} />
+                                <Typography variant="body2" fontWeight={side === ownTeam ? 700 : 400}>
+                                  {side.shortName}
+                                </Typography>
+                              </Box>
                             </Box>
                           ))}
                         </Box>

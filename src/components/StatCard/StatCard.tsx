@@ -1,8 +1,10 @@
+import { ReactNode } from "react";
 import { Paper, Typography } from "@mui/material";
 
 export interface StatCardProps {
   label: string;
-  value: string;
+  /** Строка или разметка — например, несколько значений разного цвета */
+  value: ReactNode;
   color?: "primary" | "success" | "error" | "text.primary";
 }
 
