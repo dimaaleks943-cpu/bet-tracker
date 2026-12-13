@@ -4,7 +4,9 @@ import { Avatar, Box, CircularProgress, Link, Paper, Typography } from "@mui/mat
 import { isAxiosError } from "axios";
 import { getMatch } from "../../api/matches.api";
 import { ROUTES } from "../../constants/routes.consts";
-import { IMatchListItem, IMatchTeam } from "../../interfaces/match.interface";
+import { IMatchDetail, IMatchTeam } from "../../interfaces/match.interface";
+import { MatchFlow } from "./components/MatchFlow/MatchFlow";
+import { MatchStats } from "./components/MatchStats/MatchStats";
 
 const LABELS = {
   BACK: "← Назад",
@@ -57,11 +59,11 @@ const TeamBlock = ({ team }: { team: IMatchTeam }) => (
   </Box>
 );
 
-/** Страница сыгранного матча из нашей базы. Пока — команды и счёт; подробности добавятся позже */
+/** Страница сыгранного матча из нашей базы: счёт, статистика, ход матча (давление, голы, угловые) */
 export const FootballPlayedMatch = () => {
   const { matchId } = useParams();
   const navigate = useNavigate();
-  const [match, setMatch] = useState<IMatchListItem | null>(null);
+  const [match, setMatch] = useState<IMatchDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -152,6 +154,24 @@ export const FootballPlayedMatch = () => {
             <TeamBlock team={match.away_team} />
           </Box>
         </Paper>
+      )}
+
+      {!isLoading && !error && match && (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) minmax(0, 1fr)" },
+            gap: 2,
+            mt: 2,
+            alignItems: "start",
+          }}
+        >
+          <MatchStats
+            home={match.team_stats.find((stats) => stats.is_home)}
+            away={match.team_stats.find((stats) => !stats.is_home)}
+          />
+          <MatchFlow match={match} />
+        </Box>
       )}
     </Box>
   );
