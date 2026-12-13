@@ -258,7 +258,8 @@ export const FootballTeam = () => {
           <Box
             sx={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))",
+              // Все карточки в один ряд на всю ширину; на узких экранах — по 4 и по 2
+              gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(4, 1fr)", lg: "repeat(8, 1fr)" },
               gap: 2,
               mb: 4,
             }}

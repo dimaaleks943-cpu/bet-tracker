@@ -17,6 +17,11 @@ export const StatCard = ({ label, value, color = "text.primary" }: StatCardProps
       bgcolor: "background.paper",
       flex: 1,
       minWidth: 140,
+      // Подпись сверху, значение прижато к низу: в ряду карточек значения стоят на одной линии,
+      // даже если подписи занимают разное число строк
+      display: "flex",
+      flexDirection: "column",
+      justifyContent: "space-between",
     }}
   >
     <Typography variant="body2" color="text.secondary" gutterBottom>
