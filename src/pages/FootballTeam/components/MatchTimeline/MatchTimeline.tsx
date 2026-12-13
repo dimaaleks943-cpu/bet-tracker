@@ -1,5 +1,11 @@
+import { useId } from "react";
 import { Box, Typography, useTheme } from "@mui/material";
-import { ITeamMatchEvent, ITeamSeasonMatch, MatchPeriod } from "../../../../interfaces/team.interface";
+import {
+  IMomentumPoint,
+  ITeamMatchEvent,
+  ITeamSeasonMatch,
+  MatchPeriod,
+} from "../../../../interfaces/team.interface";
 
 const LABELS = {
   GOAL: "Гол",
@@ -10,6 +16,7 @@ const LABELS = {
   SCORE_AFTER: "счёт",
   NO_TIMELINE: "Хронология матча не собрана",
   ADDED_TIME: "доб. время",
+  LEGEND_MOMENTUM: "заливка — давление (Match Momentum)",
 } as const;
 
 /** Геометрия SVG: два тайма бок о бок, хозяева над осью, гости под ней */
@@ -32,9 +39,13 @@ const LAYOUT = {
   GOAL_RADIUS: 9,
   PANEL_RADIUS: 4,
   BAND_OPACITY: 0.14,
+  MOMENTUM_OPACITY: 0.55,
 } as const;
 
 const HALF_MINUTES = 45;
+/** Ширина отрезка добавленного времени, если его длина неизвестна (событий в нём нет, а точка графика есть) */
+const DEFAULT_ADDED_SPAN = 3;
+const MOMENTUM_MAX = 100;
 const TICK_STEP = 15;
 const GOAL_ICON = "⚽";
 
@@ -77,7 +88,10 @@ export const MatchTimeline = ({ match, home, away }: IMatchTimelineProps) => {
     ...tag(match.opponent_goals, false, true),
   ].filter(({ event }) => HALVES.some((half) => half.period === event.period));
 
-  if (events.length === 0) {
+  const momentum = match.momentum;
+  const clipId = useId();
+
+  if (events.length === 0 && momentum.length === 0) {
     return (
       <Typography variant="body2" color="text.secondary">
         {LABELS.NO_TIMELINE}
@@ -90,17 +104,44 @@ export const MatchTimeline = ({ match, home, away }: IMatchTimelineProps) => {
   const middleY = (LAYOUT.PANEL_TOP + LAYOUT.PANEL_BOTTOM) / 2;
 
   const halves = HALVES.map((half, index) => {
+    const end = half.start + HALF_MINUTES;
+    // Известная длина добавленного времени — по последнему событию в нём
     const maxAdded = Math.max(
       0,
       ...events
         .filter(({ event }) => event.period === half.period)
         .map(({ event }) => event.added_minute ?? 0)
     );
-    const length = HALF_MINUTES + maxAdded;
+    // Точки графика тайма; добавленное время в графике — одна дробная точка (45.5 / 90.5)
+    const points = momentum.filter((point) =>
+      index === 0 ? point.minute <= end + 0.5 : point.minute > half.start + 0.5
+    );
+    const hasAddedPoint = points.some((point) => point.minute > end);
+    const addedSpan = maxAdded || (hasAddedPoint ? DEFAULT_ADDED_SPAN : 0);
+    const length = HALF_MINUTES + addedSpan;
     const x0 = LAYOUT.GUTTER + index * (panelWidth + LAYOUT.HALF_GAP);
     const toX = (minute: number) => x0 + ((minute - half.start) / length) * panelWidth;
-    return { ...half, maxAdded, x0, toX, end: half.start + HALF_MINUTES };
+    return { ...half, maxAdded, addedSpan, points, x0, toX, end };
   });
+
+  const momentumY = (value: number) =>
+    middleY - (value / MOMENTUM_MAX) * (middleY - LAYOUT.PANEL_TOP);
+
+  /** Замкнутый на среднюю линию контур графика тайма; точка добавленного времени — плато до конца тайма */
+  const momentumPath = (half: (typeof halves)[number]) => {
+    if (half.points.length === 0) return null;
+    const coords: [number, number][] = [[half.x0, middleY]];
+    half.points.forEach((point: IMomentumPoint) => {
+      const y = momentumY(point.value);
+      if (point.minute > half.end) {
+        coords.push([half.toX(half.end), y], [half.x0 + panelWidth, y]);
+      } else {
+        coords.push([half.toX(point.minute), y]);
+      }
+    });
+    coords.push([coords[coords.length - 1][0], middleY]);
+    return `M ${coords.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L ")} Z`;
+  };
 
   const eventX = ({ event }: ITimelineEvent) => {
     const half = halves.find((h) => h.period === event.period)!;
@@ -152,6 +193,15 @@ export const MatchTimeline = ({ match, home, away }: IMatchTimelineProps) => {
           ) : null
         )}
 
+        <defs>
+          <clipPath id={`${clipId}-home`}>
+            <rect x={0} y={0} width={LAYOUT.WIDTH} height={middleY} />
+          </clipPath>
+          <clipPath id={`${clipId}-away`}>
+            <rect x={0} y={middleY} width={LAYOUT.WIDTH} height={LAYOUT.HEIGHT - middleY} />
+          </clipPath>
+        </defs>
+
         {halves.map((half) => (
           <g key={half.period}>
             <rect
@@ -172,6 +222,23 @@ export const MatchTimeline = ({ match, home, away }: IMatchTimelineProps) => {
               fillOpacity={LAYOUT.BAND_OPACITY}
               rx={LAYOUT.PANEL_RADIUS}
             />
+            {/* Match Momentum: выше линии — давление хозяев, ниже — гостей */}
+            {momentumPath(half) && (
+              <>
+                <path
+                  d={momentumPath(half)!}
+                  fill={homeColor}
+                  fillOpacity={LAYOUT.MOMENTUM_OPACITY}
+                  clipPath={`url(#${clipId}-home)`}
+                />
+                <path
+                  d={momentumPath(half)!}
+                  fill={awayColor}
+                  fillOpacity={LAYOUT.MOMENTUM_OPACITY}
+                  clipPath={`url(#${clipId}-away)`}
+                />
+              </>
+            )}
             <line
               x1={half.x0}
               x2={half.x0 + panelWidth}
@@ -180,7 +247,7 @@ export const MatchTimeline = ({ match, home, away }: IMatchTimelineProps) => {
               stroke={theme.palette.custom.chartGrid}
             />
             {/* Граница основного и добавленного времени */}
-            {half.maxAdded > 0 && (
+            {half.addedSpan > 0 && (
               <line
                 x1={half.toX(half.end)}
                 x2={half.toX(half.end)}
@@ -291,6 +358,7 @@ export const MatchTimeline = ({ match, home, away }: IMatchTimelineProps) => {
         ))}
         <Typography variant="caption" color="text.secondary">
           {GOAL_ICON} {LABELS.LEGEND_GOAL} · ▸ {LABELS.LEGEND_CORNER}
+          {momentum.length > 0 && ` · ${LABELS.LEGEND_MOMENTUM}`}
         </Typography>
       </Box>
     </Box>

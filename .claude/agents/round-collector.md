@@ -27,8 +27,8 @@ tools: Bash, Read, Write, ToolSearch, mcp__claude-in-chrome__tabs_context_mcp, m
 3. **Браузер.** Загрузи инструменты Chrome одним вызовом `ToolSearch` (`select:` со всеми `mcp__claude-in-chrome__*` из списка выше), вызови `tabs_context_mcp`, создай **новую** вкладку и открой `https://www.sofascore.com/football/tournament/italy/serie-a/23#id:95836`.
 4. **Для каждого тура по очереди:**
    1. Прочитай `extract_round.js`, подставь нужный `ROUND` (и при необходимости `TOURNAMENT_ID`, `SEASON_ID`) и выполни его целиком через `javascript_tool`. Он вернёт `{matches, bytes, problems}`.
-   2. Если в `problems` есть что-то кроме «статус …, пропущен» (несыгранный матч) — не импортируй тур, перечисли проблемы в отчёте и переходи к следующему.
-   3. Прочитай страницу через `get_page_text` (`max_chars: 30000`), сохрани JSON строго между `BEGIN` и `END` в файл `round<N>.json` во временной папке (Write). Проверь, что файл — валидный JSON: `python3 -c "import json,sys;json.load(open(sys.argv[1]))" <файл>`.
+   2. Если в `problems` есть что-то кроме «статус …, пропущен» (несыгранный матч) и «нет Match Momentum» (у матча нет графика давления — это не мешает импорту) — не импортируй тур, перечисли проблемы в отчёте и переходи к следующему. Матчи без графика перечисли в отчёте.
+   3. Прочитай страницу через `get_page_text` (`max_chars: 45000`; с графиком Match Momentum тур весит около 25–30 тыс. символов), сохрани JSON строго между `BEGIN` и `END` в файл `round<N>.json` во временной папке (Write). Проверь, что файл — валидный JSON: `python3 -c "import json,sys;json.load(open(sys.argv[1]))" <файл>`.
    4. Импортируй: `python3 <бэкенд>/scripts/sofascore/import_round.py <файл> 2026/27`.
    5. Скрипт подменяет содержимое страницы — перед следующим туром снова открой страницу турнира через `navigate`.
 5. **Проверка:** `GET /matches/?season=2026/27&competition_code=SA&matchday=N` — у всех матчей тура `details_status = detailed`, счёт совпадает с SofaScore.

@@ -54,6 +54,13 @@ export interface ITeamMatchEvent {
   goals_against_before: number;
 }
 
+/** Точка Match Momentum: value > 0 — давление хозяев, < 0 — гостей (от -100 до 100) */
+export interface IMomentumPoint {
+  /** Добавленное время тайма — одна точка: 45.5 / 90.5 */
+  minute: number;
+  value: number;
+}
+
 export interface ITeamSeasonMatch {
   match_id: number;
   matchday: number | null;
@@ -80,6 +87,8 @@ export interface ITeamSeasonMatch {
   /** Голы команды и соперника по минутам (пенальти и автоголы — на команду, которой засчитан) */
   goals: ITeamMatchEvent[];
   opponent_goals: ITeamMatchEvent[];
+  /** Match Momentum в порядке минут; пусто, если график не собран */
+  momentum: IMomentumPoint[];
 }
 
 export interface IResolveTeamParams {
