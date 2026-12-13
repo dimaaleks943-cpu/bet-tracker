@@ -47,11 +47,23 @@ export const getTeamSeasonStats = async (
   season: string,
   competitionCode?: string,
   period: StatsPeriod = StatsPeriod.All,
-  venue: StatsVenue = StatsVenue.All
+  venue: StatsVenue = StatsVenue.All,
+  /** Только матчи с этими соперниками (id football-data); undefined — все соперники */
+  opponentExternalIds?: number[]
 ): Promise<ITeamSeasonStats> => {
   const response = await axios.get<ITeamSeasonStats>(
     `${API_BASE_URL}${API_ENDPOINTS.SEASON_STATS(teamId)}`,
-    { params: { season, competition_code: competitionCode, period, venue } }
+    {
+      params: {
+        season,
+        competition_code: competitionCode,
+        period,
+        venue,
+        opponent_external_ids: opponentExternalIds,
+      },
+      // Список — повторяющимся параметром (?opponent_external_ids=1&opponent_external_ids=2), как ждёт FastAPI
+      paramsSerializer: { indexes: null },
+    }
   );
   return response.data;
 };

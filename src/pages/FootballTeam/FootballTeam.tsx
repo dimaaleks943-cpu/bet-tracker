@@ -1,4 +1,4 @@
-import { MouseEvent, useEffect, useMemo, useState } from "react";
+import { MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Avatar,
@@ -7,6 +7,7 @@ import {
   CircularProgress,
   Link,
   Paper,
+  Slider,
   Table,
   TableBody,
   TableCell,
@@ -30,7 +31,11 @@ import {
   FOOTBALL_TEAM_QUERY,
   ROUTES,
 } from "../../constants/routes.consts";
-import { getCurrentSeason, IFootballTeam } from "../../interfaces/football.interface";
+import {
+  getCurrentSeason,
+  IFootballStandingRow,
+  IFootballTeam,
+} from "../../interfaces/football.interface";
 import { StatsPeriod } from "../../interfaces/match.interface";
 import {
   IDistributionStat,
@@ -45,6 +50,7 @@ import {
 } from "../../interfaces/team.interface";
 import { ThemeMode } from "../../interfaces/theme.interface";
 import { buildMinuteIntervals } from "./buildMinuteIntervals";
+import { FIRST_POSITION, OPPONENT_ZONES, OpponentZoneKey } from "./footballTeam.interface";
 import { MatchTimeline } from "./components/MatchTimeline/MatchTimeline";
 import { MinuteChart } from "./components/MinuteChart/MinuteChart";
 
@@ -52,6 +58,10 @@ const LABELS = {
   BACK: "← К лигам",
   SEASON: "Сезон",
   MATCHES: "Матчи (В-Н-П)",
+  OPPONENTS: "Соперники",
+  POSITION_RANGE: "Места",
+  POSITION_HINT: "место в таблице на сегодня",
+  ZONE_TITLE: "Места",
   GOALS_FOR: "Голы забито (всего / ср. / медиана)",
   GOALS_AGAINST: "Голы пропущено (всего / ср. / медиана)",
   CORNERS_FOR: "Угловые за (ср. / медиана)",
@@ -107,12 +117,16 @@ const VENUE_LABELS: Record<StatsVenue, string> = {
   [StatsVenue.All]: "Общее",
 };
 
-/** Все сочетания «тайм × матчи» — грузим сразу, переключение без запросов */
-const STATS_FILTERS = PERIOD_OPTIONS.flatMap((period) =>
-  VENUE_OPTIONS.map((venue) => ({ period, venue }))
-);
+const formatRange = (from: number, to: number) => (from === to ? `${from}` : `${from}–${to}`);
+const ALL_OPPONENTS_KEY = "all";
 
-const toStatsKey = (period: StatsPeriod, venue: StatsVenue) => `${period}|${venue}`;
+/** Ключ кэша сезонных показателей: команда × тайм × матчи × соперники */
+const toStatsKey = (
+  teamId: number,
+  period: StatsPeriod,
+  venue: StatsVenue,
+  opponentIds: number[] | undefined
+) => [teamId, period, venue, opponentIds?.join(",") ?? ALL_OPPONENTS_KEY].join("|");
 
 const RESULT_ROW_BG: Record<MatchResult, Record<ThemeMode, string>> = {
   [MatchResult.Win]: {
@@ -168,12 +182,21 @@ export const FootballTeam = () => {
   const season = getCurrentSeason();
 
   const [team, setTeam] = useState<ITeam | null>(null);
-  // Сезонные показатели по ключу toStatsKey(тайм, матчи)
-  const [statsByFilter, setStatsByFilter] = useState<Record<string, ITeamSeasonStats> | null>(null);
+  // Показатели по всем матчам без фильтров — по ним решаем, собрано ли что-то вообще
+  const [baseStats, setBaseStats] = useState<ITeamSeasonStats | null>(null);
+  // Показатели под выбранные фильтры; при смене фильтров старые видны, пока грузятся новые
+  const [stats, setStats] = useState<ITeamSeasonStats | null>(null);
+  const [isStatsLoading, setIsStatsLoading] = useState(false);
+  const statsCache = useRef(new Map<string, ITeamSeasonStats>());
   const [period, setPeriod] = useState(StatsPeriod.All);
   const [venue, setVenue] = useState(StatsVenue.All);
+  // Диапазон мест соперника в текущей таблице; null в «по» — до последнего места
+  const [positionFrom, setPositionFrom] = useState(FIRST_POSITION);
+  const [positionTo, setPositionTo] = useState<number | null>(null);
+  // Положение ползунков во время перетаскивания: запрос — только когда отпустили
+  const [sliderDraft, setSliderDraft] = useState<number[] | null>(null);
   const [matches, setMatches] = useState<ITeamSeasonMatch[]>([]);
-  const [leagueTeams, setLeagueTeams] = useState<IFootballTeam[]>([]);
+  const [standings, setStandings] = useState<IFootballStandingRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const themeMode = useTheme().palette.mode as ThemeMode;
@@ -193,7 +216,22 @@ export const FootballTeam = () => {
     window.scrollTo(0, 0);
   }, [externalId]);
 
-  // Короткие названия и коды команд лиги — из таблицы football-data (не критично, если не загрузится)
+  const leagueTeams: IFootballTeam[] = useMemo(() => standings.map((row) => row.team), [standings]);
+  const lastPosition = standings.length;
+  const effectivePositionTo = positionTo ?? lastPosition;
+
+  // Соперники из выбранного диапазона мест; undefined — фильтра нет (весь диапазон или нет таблицы)
+  const opponentIds = useMemo(() => {
+    const isFullRange = positionFrom === FIRST_POSITION && effectivePositionTo === lastPosition;
+    if (lastPosition === 0 || isFullRange) return undefined;
+    return standings
+      .filter((row) => row.position >= positionFrom && row.position <= effectivePositionTo)
+      .map((row) => row.team.id)
+      .filter((id) => id !== Number(externalId))
+      .sort((a, b) => a - b);
+  }, [standings, positionFrom, effectivePositionTo, lastPosition, externalId]);
+
+  // Таблица лиги football-data: короткие названия, коды и текущие места (не критично, если не загрузится)
   useEffect(() => {
     if (!competitionCode) return;
     let isCancelled = false;
@@ -201,7 +239,7 @@ export const FootballTeam = () => {
       .then((data) => {
         if (isCancelled) return;
         const table = data.standings.find((s) => s.type === STANDINGS_TOTAL)?.table ?? [];
-        setLeagueTeams(table.map((row) => row.team));
+        setStandings(table);
       })
       .catch((err) => console.error(LABELS.LOAD_ERROR, err));
     return () => {
@@ -231,19 +269,17 @@ export const FootballTeam = () => {
           competitionCode,
           crestUrl: crest,
         });
-        const [seasonMatches, ...filterStats] = await Promise.all([
+        const [seasonMatches, seasonStats] = await Promise.all([
           getTeamSeasonMatches(resolved.id, season, competitionCode),
-          ...STATS_FILTERS.map((f) =>
-            getTeamSeasonStats(resolved.id, season, competitionCode, f.period, f.venue)
-          ),
+          getTeamSeasonStats(resolved.id, season, competitionCode),
         ]);
         if (isCancelled) return;
-        setTeam(resolved);
-        setStatsByFilter(
-          Object.fromEntries(
-            STATS_FILTERS.map((f, index) => [toStatsKey(f.period, f.venue), filterStats[index]])
-          )
+        statsCache.current.set(
+          toStatsKey(resolved.id, StatsPeriod.All, StatsVenue.All, undefined),
+          seasonStats
         );
+        setTeam(resolved);
+        setBaseStats(seasonStats);
         setMatches(seasonMatches);
       } catch (err) {
         if (isCancelled) return;
@@ -261,9 +297,50 @@ export const FootballTeam = () => {
     };
   }, [externalId, name, competitionCode, crest, season]);
 
-  const stats = statsByFilter?.[toStatsKey(period, venue)] ?? null;
+  // Показатели под выбранные фильтры: из кэша или запросом
+  useEffect(() => {
+    if (!team) return;
+    const key = toStatsKey(team.id, period, venue, opponentIds);
+    const cached = statsCache.current.get(key);
+    if (cached) {
+      setStats(cached);
+      setIsStatsLoading(false);
+      return;
+    }
+    let isCancelled = false;
+    setIsStatsLoading(true);
+    getTeamSeasonStats(team.id, season, competitionCode, period, venue, opponentIds)
+      .then((data) => {
+        statsCache.current.set(key, data);
+        if (!isCancelled) setStats(data);
+      })
+      .catch((err) => console.error(LABELS.LOAD_ERROR, err))
+      .finally(() => {
+        if (!isCancelled) setIsStatsLoading(false);
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [team, period, venue, opponentIds, season, competitionCode]);
+
+  // to = null — «до последнего места», чтобы диапазон не зависел от размера лиги
+  const applyPositionRange = (from: number, to: number | null) => {
+    setPositionFrom(from);
+    setPositionTo(to === lastPosition ? null : to);
+  };
+
+  // Зоны, которые помещаются в таблицу лиги
+  const availableZones = OPPONENT_ZONES.filter(
+    (zone) => zone.from <= lastPosition && (zone.to ?? lastPosition) <= lastPosition
+  );
+  // Кнопка зоны подсвечена, если ползунки стоят ровно на её границах
+  const activeZone = availableZones.find(
+    (zone) => zone.from === positionFrom && (zone.to ?? lastPosition) === effectivePositionTo
+  );
+  const sliderValue = sliderDraft ?? [positionFrom, effectivePositionTo];
+
   // Есть ли собранные матчи вообще — по всем матчам клуба
-  const hasMatches = (statsByFilter?.[toStatsKey(StatsPeriod.All, StatsVenue.All)]?.matches ?? 0) > 0;
+  const hasMatches = (baseStats?.matches ?? 0) > 0;
   const title = team?.name ?? name ?? "";
   const crestUrl = team?.crest_url ?? crest;
 
@@ -297,7 +374,7 @@ export const FootballTeam = () => {
         </Paper>
       )}
 
-      {!isLoading && !error && statsByFilter && !hasMatches && (
+      {!isLoading && !error && baseStats && !hasMatches && (
         <Paper sx={{ p: 2, border: 1, borderColor: "custom.border" }}>
           <Typography color="text.secondary">{LABELS.NO_DATA}</Typography>
         </Paper>
@@ -305,8 +382,8 @@ export const FootballTeam = () => {
 
       {!isLoading && !error && stats && hasMatches && (
         <>
-          {/* Фильтры независимы: можно выбрать, например, «1-й тайм» + «Гости» */}
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mb: 2 }}>
+          {/* Фильтры независимы: можно выбрать, например, «1-й тайм» + «Гости» + места 1–10 */}
+          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2, mb: 2 }}>
             <ToggleButtonGroup
               size="small"
               exclusive
@@ -331,6 +408,63 @@ export const FootballTeam = () => {
                 </ToggleButton>
               ))}
             </ToggleButtonGroup>
+            {/* Соперники по текущему месту в таблице: кнопки зон + ползунки для точного диапазона.
+                Без таблицы лиги фильтровать не по чему — блок не показываем */}
+            {lastPosition > 0 && (
+              <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 2, rowGap: 1 }}>
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  title={LABELS.POSITION_HINT}
+                  sx={{ cursor: "help", textDecoration: "underline dotted", textUnderlineOffset: 3 }}
+                >
+                  {LABELS.OPPONENTS}
+                </Typography>
+                <ToggleButtonGroup
+                  size="small"
+                  exclusive
+                  value={activeZone?.key ?? null}
+                  onChange={(_, key: OpponentZoneKey | null) => {
+                    const zone = availableZones.find((z) => z.key === key);
+                    if (zone) applyPositionRange(zone.from, zone.to);
+                  }}
+                >
+                  {availableZones.map((zone) => (
+                    <ToggleButton
+                      key={zone.key}
+                      value={zone.key}
+                      title={`${LABELS.ZONE_TITLE} ${formatRange(zone.from, zone.to ?? lastPosition)}`}
+                      sx={{ textTransform: "none", px: 2 }}
+                    >
+                      {zone.label}
+                    </ToggleButton>
+                  ))}
+                </ToggleButtonGroup>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 2, minWidth: 280 }}>
+                  <Typography variant="body2" sx={{ whiteSpace: "nowrap", minWidth: 80 }}>
+                    {LABELS.POSITION_RANGE} {formatRange(sliderValue[0], sliderValue[1])}
+                  </Typography>
+                  <Slider
+                    size="small"
+                    min={FIRST_POSITION}
+                    max={lastPosition}
+                    step={1}
+                    marks
+                    disableSwap
+                    valueLabelDisplay="auto"
+                    value={sliderValue}
+                    onChange={(_, value) => setSliderDraft(value as number[])}
+                    onChangeCommitted={(_, value) => {
+                      const [from, to] = value as number[];
+                      setSliderDraft(null);
+                      applyPositionRange(from, to);
+                    }}
+                    sx={{ width: 200 }}
+                  />
+                </Box>
+              </Box>
+            )}
+            {isStatsLoading && <CircularProgress size={18} />}
           </Box>
 
           <Box
