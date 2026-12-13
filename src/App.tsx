@@ -1,7 +1,7 @@
 import "./App.css";
 import { Box } from "@mui/material";
 import { Header } from "./components/Header/Header";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, useMatch } from "react-router-dom";
 import { Statistics } from "./pages/Statistics/Statistics";
 import { Bets } from "./pages/Bets/Bets";
 import { Budget } from "./pages/Budget/Budget";
@@ -11,12 +11,24 @@ import { FootballMatch } from "./pages/FootballMatch/FootballMatch";
 import { ROUTES } from "./constants/routes.consts";
 
 const HEADER_OFFSET_PT = "110px";
+const CONTENT_MAX_WIDTH = 1280;
+/** Отступ контента под шапкой */
+const CONTENT_TOP_GAP = "32px";
 
 function App() {
+  // Страница матча — три колонки, ей нужна вся ширина экрана
+  const isFullWidth = Boolean(useMatch(ROUTES.FOOTBALL_MATCH));
+
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
       <Header />
-      <Box component="main" sx={{ pt: HEADER_OFFSET_PT, px: 2, pb: 4, maxWidth: 1400, mx: "auto" }}>
+      <Box component="main" sx={{
+          pt: `calc(${HEADER_OFFSET_PT} + ${CONTENT_TOP_GAP})`,
+          px: 2,
+          pb: 4,
+          maxWidth: isFullWidth ? "none" : CONTENT_MAX_WIDTH,
+          mx: "auto",
+        }}>
         <Routes>
           <Route path={ROUTES.BETS} element={<Bets />} />
           <Route path={ROUTES.STATISTICS} element={<Statistics />} />

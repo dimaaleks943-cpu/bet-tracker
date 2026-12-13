@@ -92,7 +92,7 @@ const MAIN_COLUMN_WIDTH = 400;
 const PANEL_SX = { p: { xs: 2, sm: 3, lg: 2 }, border: 1, borderColor: "custom.border" } as const;
 
 /**
- * Широкий экран: угловые слева (им нужно больше места), матч по центру, форма справа.
+ * Широкий экран: угловые слева, матч ровно по центру (боковые колонки равны), форма справа.
  * Средний: матч сверху по центру, под ним угловые и форма. Узкий: всё в столбик.
  */
 const LAYOUT_SX = {
@@ -102,7 +102,7 @@ const LAYOUT_SX = {
   gridTemplateColumns: {
     xs: "minmax(0, 1fr)",
     md: "repeat(2, minmax(0, 1fr))",
-    lg: `minmax(0, 1.2fr) minmax(0, ${MAIN_COLUMN_WIDTH}px) minmax(0, 0.8fr)`,
+    lg: `minmax(0, 1fr) minmax(0, ${MAIN_COLUMN_WIDTH}px) minmax(0, 1fr)`,
   },
   gridTemplateAreas: {
     xs: `"main" "recent" "corners"`,
