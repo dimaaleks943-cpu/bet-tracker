@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
+import { MouseEvent, useEffect, useMemo, useState } from "react";
+import { Link as RouterLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Avatar,
   Box,
@@ -23,6 +23,7 @@ import { getTeamSeasonMatches, getTeamSeasonStats, resolveTeam } from "../../api
 import { StatCard } from "../../components/StatCard/StatCard";
 import { SEMANTIC_COLORS } from "../../constants/color/color.consts";
 import {
+  buildFootballPlayedMatchRoute,
   buildFootballTeamRoute,
   FOOTBALL_TEAM_QUERY,
   ROUTES,
@@ -70,6 +71,7 @@ const LABELS = {
   COL_POSSESSION: "Влад.",
   COL_SHOTS: "Удары (в створ)",
   COL_XG: "xG",
+  OPEN_MATCH: "Открыть страницу матча",
   TIMELINE_ICON: "i",
   TIMELINE_ARIA: "Хронология голов и угловых",
   COMEBACK_BADGE: "К",
@@ -141,6 +143,7 @@ export const FootballTeam = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const themeMode = useTheme().palette.mode as ThemeMode;
+  const navigate = useNavigate();
 
   const goalIntervals = useMemo(() => buildMinuteIntervals(matches, GOAL_EVENTS), [matches]);
   const cornerIntervals = useMemo(() => buildMinuteIntervals(matches, CORNER_EVENTS), [matches]);
@@ -386,14 +389,29 @@ export const FootballTeam = () => {
                     >
                       <TableCell>{match.matchday ?? LABELS.EMPTY}</TableCell>
                       <TableCell>{formatDate(match.kickoff_at)}</TableCell>
-                      <TableCell>
-                        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                      {/* Клик по ячейке — страница матча; клик по сопернику — его страница (ссылка внутри) */}
+                      <TableCell
+                        title={LABELS.OPEN_MATCH}
+                        onClick={() => navigate(buildFootballPlayedMatchRoute(match.match_id))}
+                        sx={{
+                          cursor: "pointer",
+                          "&:hover .match-teams": { textDecoration: "underline" },
+                        }}
+                      >
+                        <Box
+                          className="match-teams"
+                          sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}
+                        >
                           {[home, away].map((side, index) => (
                             <Box key={index} sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
                               {index > 0 && <Typography color="text.secondary">–</Typography>}
                               <Box
                                 {...(side.route
-                                  ? { component: RouterLink, to: side.route }
+                                  ? {
+                                      component: RouterLink,
+                                      to: side.route,
+                                      onClick: (event: MouseEvent) => event.stopPropagation(),
+                                    }
                                   : {})}
                                 title={side.name}
                                 sx={{

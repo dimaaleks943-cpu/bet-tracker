@@ -8,6 +8,7 @@ import { Budget } from "./pages/Budget/Budget";
 import { Football } from "./pages/Football/Football";
 import { FootballTeam } from "./pages/FootballTeam/FootballTeam";
 import { FootballMatch } from "./pages/FootballMatch/FootballMatch";
+import { FootballPlayedMatch } from "./pages/FootballPlayedMatch/FootballPlayedMatch";
 import { ROUTES } from "./constants/routes.consts";
 
 const HEADER_OFFSET_PT = "110px";
@@ -19,7 +20,8 @@ function App() {
   // Страницам матча и команды (широкие таблицы) нужна вся ширина экрана
   const isMatchPage = Boolean(useMatch(ROUTES.FOOTBALL_MATCH));
   const isTeamPage = Boolean(useMatch(ROUTES.FOOTBALL_TEAM));
-  const isFullWidth = isMatchPage || isTeamPage;
+  const isPlayedMatchPage = Boolean(useMatch(ROUTES.FOOTBALL_PLAYED_MATCH));
+  const isFullWidth = isMatchPage || isTeamPage || isPlayedMatchPage;
 
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
@@ -38,6 +40,7 @@ function App() {
           <Route path={ROUTES.FOOTBALL} element={<Football />} />
           <Route path={ROUTES.FOOTBALL_TEAM} element={<FootballTeam />} />
           <Route path={ROUTES.FOOTBALL_MATCH} element={<FootballMatch />} />
+          <Route path={ROUTES.FOOTBALL_PLAYED_MATCH} element={<FootballPlayedMatch />} />
         </Routes>
       </Box>
     </Box>

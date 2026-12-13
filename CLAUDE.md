@@ -35,9 +35,10 @@ cd ../bet-tracker-api && .venv/bin/python -m uvicorn app.main:app --reload --por
 | `/` | `Bets` | Список ставок: поиск, фильтры, добавление/редактирование (`BetModal`, `BetForm`) | наш API `/bets/`, `/teams/` |
 | `/statistics` | `Statistics` | Прибыль, оборот, средний коэффициент, график баланса (recharts) | `/bets/`, `/budget/` |
 | `/budget` | `Budget` | Банкролл: стартовый баланс, пополнения, снятия, прибыль со ставок | `/budget/transactions/`, `/budget/summary/` |
-| `/football` | `Football` | Карточки лиг → вкладки **«Таблица»** (первая) и **«Календарь»** (матчи по турам, автопрокрутка к текущему туру). Название команды в таблице → страница команды; строка матча в календаре → страница матча | football-data.org напрямую |
-| `/football/:competition/match/:matchId` | `FootballMatch` | Превью матча: хозяева слева, гости справа; сезонные средние обеих команд (В-Н-П, владение, угловые) | матч — football-data; статистика — `POST /teams/season-stats/batch` |
-| `/football/team/:externalId` | `FootballTeam` | Заготовка страницы клуба: сезонные показатели + матчи с угловыми (минута и счёт) | `/teams/resolve`, `/teams/{id}/season-stats`, `/teams/{id}/season-matches` |
+| `/football` | `Football` | Карточки лиг → вкладки **«Таблица»** (первая) и **«Календарь»** (матчи по турам, автопрокрутка к текущему туру). Название команды в таблице → страница команды; строка матча в календаре → **сыгранный и собранный в нашу базу** — страница сыгранного матча, иначе — превью | football-data.org напрямую; сопоставление с нашей базой — `GET /matches/` (пара `external_id` команд) |
+| `/football/:competition/match/:matchId` | `FootballMatch` | Превью матча (статистика команд перед матчем): хозяева слева, гости справа; сезонные средние обеих команд (В-Н-П, владение, угловые) | матч — football-data; статистика — `POST /teams/season-stats/batch` |
+| `/football/result/:matchId` | `FootballPlayedMatch` | Сыгранный матч из нашей базы (`matchId` — `matches.id`): пока эмблемы, названия, счёт и счёт перерыва — будет дорабатываться. Открывается из календаря и из колонки «Матч» на странице команды | `GET /matches/{id}` |
+| `/football/team/:externalId` | `FootballTeam` | Страница клуба: сезонные показатели, графики голов/угловых по отрезкам, таблица матчей (клик по ячейке «Матч» → страница сыгранного матча, по сопернику → его страница; «i» — хронология с Match Momentum) | `/teams/resolve`, `/teams/{id}/season-stats`, `/teams/{id}/season-matches` |
 
 ### Футбол: важное
 - На фронте у команд **id football-data.org** (Torino = 586), в нашей базе свой `teams.id` (Torino = 30). Связь — `teams.external_id`; фронт всегда идёт через `/teams/resolve` или batch-эндпоинт, передавая id football-data **и название** (по названию привязываются команды без `external_id`).

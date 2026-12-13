@@ -25,9 +25,16 @@ import {
 import { TabPanel } from "../../components/TabPanel/TabPanel";
 import { FOOTBALL_DATA_API_KEY } from "../../constants/api.consts";
 import { MESSAGES } from "../../constants/messages.consts";
-import { buildFootballMatchRoute, buildFootballTeamRoute } from "../../constants/routes.consts";
+import {
+  buildFootballMatchRoute,
+  buildFootballPlayedMatchRoute,
+  buildFootballTeamRoute,
+} from "../../constants/routes.consts";
+import { getMatches } from "../../api/matches.api";
+import { MatchDetailsStatus } from "../../interfaces/match.interface";
 import {
   FootballMatchStatus,
+  getCurrentSeason,
   IFootballCompetition,
   IFootballMatch,
   IFootballStandingRow,
@@ -158,6 +165,10 @@ const formatScore = (match: IFootballMatch) => {
   return `${home} : ${away}`;
 };
 
+/** Ключ сопоставления матча календаря (football-data) с матчем нашей базы — пара id команд football-data */
+const teamsKey = (homeExternalId: number | null, awayExternalId: number | null) =>
+  `${homeExternalId}-${awayExternalId}`;
+
 const handleCardKeyDown = (
   event: KeyboardEvent<HTMLDivElement>,
   code: string,
@@ -181,9 +192,22 @@ export const Football = () => {
   const [showPastRounds, setShowPastRounds] = useState(false);
 
   const hasApiKey = Boolean(FOOTBALL_DATA_API_KEY);
+  /** Сыгранные матчи лиги из нашей базы: ключ пары команд → matches.id */
+  const [playedMatchIds, setPlayedMatchIds] = useState<Map<string, number>>(new Map());
+
   const navigate = useNavigate();
-  const openMatch = (matchId: number) =>
-    navigate(buildFootballMatchRoute(selectedCode, matchId));
+  // Сыгранный матч, который есть в нашей базе, — на страницу матча; остальные — на превью перед матчем
+  const openMatch = (match: IFootballMatch) => {
+    const playedId =
+      match.status === FootballMatchStatus.Finished
+        ? playedMatchIds.get(teamsKey(match.homeTeam.id, match.awayTeam.id))
+        : undefined;
+    navigate(
+      playedId !== undefined
+        ? buildFootballPlayedMatchRoute(playedId)
+        : buildFootballMatchRoute(selectedCode, match.id)
+    );
+  };
 
   const fetchCompetitions = useCallback(async () => {
     if (!hasApiKey) {
@@ -275,9 +299,9 @@ export const Football = () => {
                   hover
                   tabIndex={0}
                   aria-label={`${match.homeTeam.shortName} — ${match.awayTeam.shortName}`}
-                  onClick={() => openMatch(match.id)}
+                  onClick={() => openMatch(match)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter") openMatch(match.id);
+                    if (event.key === "Enter") openMatch(match);
                   }}
                   sx={{ cursor: "pointer" }}
                 >
@@ -317,6 +341,31 @@ export const Football = () => {
       fetchCompetitionData(selectedCode);
     }
   }, [selectedCode, fetchCompetitionData]);
+
+  // Наша база не обязательна для календаря: если бэкенд недоступен, матчи просто ведут на превью
+  useEffect(() => {
+    setPlayedMatchIds(new Map());
+    if (!selectedCode) return;
+    let isCancelled = false;
+    getMatches({ season: getCurrentSeason(), competitionCode: selectedCode })
+      .then((list) => {
+        if (isCancelled) return;
+        setPlayedMatchIds(
+          new Map(
+            list
+              .filter((item) => item.details_status === MatchDetailsStatus.Detailed)
+              .map((item) => [
+                teamsKey(item.home_team.external_id, item.away_team.external_id),
+                item.id,
+              ])
+          )
+        );
+      })
+      .catch((err) => console.error(MESSAGES.FOOTBALL_FETCH_ERROR, err));
+    return () => {
+      isCancelled = true;
+    };
+  }, [selectedCode]);
 
   return (
     <Box>
