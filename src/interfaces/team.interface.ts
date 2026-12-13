@@ -1,3 +1,5 @@
+import type { StatsPeriod } from "./match.interface";
+
 export interface ITeam {
   id: number;
   name: string;
@@ -16,11 +18,22 @@ export interface IDistributionStat {
   median: number | null;
 }
 
+/** Какие матчи клуба брать в сезонную статистику */
+export enum StatsVenue {
+  All = "ALL",
+  Home = "HOME",
+  Away = "AWAY",
+}
+
 export interface ITeamSeasonStats {
   team_id: number;
   team_name: string;
   season: string;
   competition_code: string | null;
+  /** ALL — весь матч; 1ST / 2ND — тайм как отдельный матч (результат, голы, камбеки — внутри тайма) */
+  period: StatsPeriod;
+  /** ALL — все матчи; HOME / AWAY — только домашние / гостевые */
+  venue: StatsVenue;
   matches: number;
   wins: number;
   draws: number;

@@ -7,7 +7,9 @@ import {
   ITeamSeasonMatch,
   ITeamSeasonStats,
   ITeamSeasonStatsBatchItem,
+  StatsVenue,
 } from "../interfaces/team.interface";
+import { StatsPeriod } from "../interfaces/match.interface";
 
 const API_ENDPOINTS = {
   TEAMS: "/teams/",
@@ -43,11 +45,13 @@ export const resolveTeam = async ({
 export const getTeamSeasonStats = async (
   teamId: number,
   season: string,
-  competitionCode?: string
+  competitionCode?: string,
+  period: StatsPeriod = StatsPeriod.All,
+  venue: StatsVenue = StatsVenue.All
 ): Promise<ITeamSeasonStats> => {
   const response = await axios.get<ITeamSeasonStats>(
     `${API_BASE_URL}${API_ENDPOINTS.SEASON_STATS(teamId)}`,
-    { params: { season, competition_code: competitionCode } }
+    { params: { season, competition_code: competitionCode, period, venue } }
   );
   return response.data;
 };

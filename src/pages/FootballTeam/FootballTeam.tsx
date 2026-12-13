@@ -13,6 +13,8 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
   useTheme,
@@ -29,6 +31,7 @@ import {
   ROUTES,
 } from "../../constants/routes.consts";
 import { getCurrentSeason, IFootballTeam } from "../../interfaces/football.interface";
+import { StatsPeriod } from "../../interfaces/match.interface";
 import {
   IDistributionStat,
   ITeam,
@@ -38,6 +41,7 @@ import {
   CORNER_EVENTS,
   GOAL_EVENTS,
   MatchResult,
+  StatsVenue,
 } from "../../interfaces/team.interface";
 import { ThemeMode } from "../../interfaces/theme.interface";
 import { buildMinuteIntervals } from "./buildMinuteIntervals";
@@ -84,6 +88,31 @@ const LABELS = {
   LOAD_ERROR: "Не удалось загрузить статистику команды",
   EMPTY: "—",
 } as const;
+
+/** Порядок кнопок: 1-й тайм / 2-й тайм / Общее */
+const PERIOD_OPTIONS: StatsPeriod[] = [StatsPeriod.FirstHalf, StatsPeriod.SecondHalf, StatsPeriod.All];
+
+const PERIOD_LABELS: Record<StatsPeriod, string> = {
+  [StatsPeriod.FirstHalf]: "1-й тайм",
+  [StatsPeriod.SecondHalf]: "2-й тайм",
+  [StatsPeriod.All]: "Общее",
+};
+
+/** Порядок кнопок: Хозяева / Гости / Общее */
+const VENUE_OPTIONS: StatsVenue[] = [StatsVenue.Home, StatsVenue.Away, StatsVenue.All];
+
+const VENUE_LABELS: Record<StatsVenue, string> = {
+  [StatsVenue.Home]: "Хозяева",
+  [StatsVenue.Away]: "Гости",
+  [StatsVenue.All]: "Общее",
+};
+
+/** Все сочетания «тайм × матчи» — грузим сразу, переключение без запросов */
+const STATS_FILTERS = PERIOD_OPTIONS.flatMap((period) =>
+  VENUE_OPTIONS.map((venue) => ({ period, venue }))
+);
+
+const toStatsKey = (period: StatsPeriod, venue: StatsVenue) => `${period}|${venue}`;
 
 const RESULT_ROW_BG: Record<MatchResult, Record<ThemeMode, string>> = {
   [MatchResult.Win]: {
@@ -139,7 +168,10 @@ export const FootballTeam = () => {
   const season = getCurrentSeason();
 
   const [team, setTeam] = useState<ITeam | null>(null);
-  const [stats, setStats] = useState<ITeamSeasonStats | null>(null);
+  // Сезонные показатели по ключу toStatsKey(тайм, матчи)
+  const [statsByFilter, setStatsByFilter] = useState<Record<string, ITeamSeasonStats> | null>(null);
+  const [period, setPeriod] = useState(StatsPeriod.All);
+  const [venue, setVenue] = useState(StatsVenue.All);
   const [matches, setMatches] = useState<ITeamSeasonMatch[]>([]);
   const [leagueTeams, setLeagueTeams] = useState<IFootballTeam[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -199,13 +231,19 @@ export const FootballTeam = () => {
           competitionCode,
           crestUrl: crest,
         });
-        const [seasonStats, seasonMatches] = await Promise.all([
-          getTeamSeasonStats(resolved.id, season, competitionCode),
+        const [seasonMatches, ...filterStats] = await Promise.all([
           getTeamSeasonMatches(resolved.id, season, competitionCode),
+          ...STATS_FILTERS.map((f) =>
+            getTeamSeasonStats(resolved.id, season, competitionCode, f.period, f.venue)
+          ),
         ]);
         if (isCancelled) return;
         setTeam(resolved);
-        setStats(seasonStats);
+        setStatsByFilter(
+          Object.fromEntries(
+            STATS_FILTERS.map((f, index) => [toStatsKey(f.period, f.venue), filterStats[index]])
+          )
+        );
         setMatches(seasonMatches);
       } catch (err) {
         if (isCancelled) return;
@@ -223,6 +261,9 @@ export const FootballTeam = () => {
     };
   }, [externalId, name, competitionCode, crest, season]);
 
+  const stats = statsByFilter?.[toStatsKey(period, venue)] ?? null;
+  // Есть ли собранные матчи вообще — по всем матчам клуба
+  const hasMatches = (statsByFilter?.[toStatsKey(StatsPeriod.All, StatsVenue.All)]?.matches ?? 0) > 0;
   const title = team?.name ?? name ?? "";
   const crestUrl = team?.crest_url ?? crest;
 
@@ -256,14 +297,42 @@ export const FootballTeam = () => {
         </Paper>
       )}
 
-      {!isLoading && !error && stats && stats.matches === 0 && (
+      {!isLoading && !error && statsByFilter && !hasMatches && (
         <Paper sx={{ p: 2, border: 1, borderColor: "custom.border" }}>
           <Typography color="text.secondary">{LABELS.NO_DATA}</Typography>
         </Paper>
       )}
 
-      {!isLoading && !error && stats && stats.matches > 0 && (
+      {!isLoading && !error && stats && hasMatches && (
         <>
+          {/* Фильтры независимы: можно выбрать, например, «1-й тайм» + «Гости» */}
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mb: 2 }}>
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={period}
+              onChange={(_, value: StatsPeriod | null) => value && setPeriod(value)}
+            >
+              {PERIOD_OPTIONS.map((p) => (
+                <ToggleButton key={p} value={p} sx={{ textTransform: "none", px: 2 }}>
+                  {PERIOD_LABELS[p]}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={venue}
+              onChange={(_, value: StatsVenue | null) => value && setVenue(value)}
+            >
+              {VENUE_OPTIONS.map((v) => (
+                <ToggleButton key={v} value={v} sx={{ textTransform: "none", px: 2 }}>
+                  {VENUE_LABELS[v]}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+          </Box>
+
           <Box
             sx={{
               display: "grid",
