@@ -16,8 +16,10 @@ const CONTENT_MAX_WIDTH = 1280;
 const CONTENT_TOP_GAP = "32px";
 
 function App() {
-  // Страница матча — три колонки, ей нужна вся ширина экрана
-  const isFullWidth = Boolean(useMatch(ROUTES.FOOTBALL_MATCH));
+  // Страницам матча и команды (широкие таблицы) нужна вся ширина экрана
+  const isMatchPage = Boolean(useMatch(ROUTES.FOOTBALL_MATCH));
+  const isTeamPage = Boolean(useMatch(ROUTES.FOOTBALL_TEAM));
+  const isFullWidth = isMatchPage || isTeamPage;
 
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>

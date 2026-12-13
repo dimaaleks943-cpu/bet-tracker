@@ -17,11 +17,12 @@ import {
   useTheme,
 } from "@mui/material";
 import { isAxiosError } from "axios";
+import { getCompetitionStandings } from "../../api/football.api";
 import { getTeamSeasonMatches, getTeamSeasonStats, resolveTeam } from "../../api/teams.api";
 import { StatCard } from "../../components/StatCard/StatCard";
 import { SEMANTIC_COLORS } from "../../constants/color/color.consts";
 import { FOOTBALL_TEAM_QUERY, ROUTES } from "../../constants/routes.consts";
-import { getCurrentSeason } from "../../interfaces/football.interface";
+import { getCurrentSeason, IFootballTeam } from "../../interfaces/football.interface";
 import {
   ITeam,
   ITeamCorner,
@@ -60,12 +61,6 @@ const LABELS = {
   EMPTY: "—",
 } as const;
 
-const RESULT_CHIP: Record<MatchResult, { label: string; color: "success" | "default" | "error" }> = {
-  [MatchResult.Win]: { label: "В", color: "success" },
-  [MatchResult.Draw]: { label: "Н", color: "default" },
-  [MatchResult.Loss]: { label: "П", color: "error" },
-};
-
 const RESULT_ROW_BG: Record<MatchResult, Record<ThemeMode, string>> = {
   [MatchResult.Win]: {
     [ThemeMode.Light]: SEMANTIC_COLORS.winSoftLight,
@@ -82,6 +77,19 @@ const RESULT_ROW_BG: Record<MatchResult, Record<ThemeMode, string>> = {
 };
 
 const HTTP_NOT_FOUND = 404;
+
+const STANDINGS_TOTAL = "TOTAL";
+/** Название команды в таблице матчей — не длиннее этого */
+const SHORT_NAME_MAX_LENGTH = 5;
+
+/** Короткое название: shortName football-data, если влезает, иначе трёхбуквенный код, иначе обрезка */
+const toShortName = (name: string, footballTeam?: IFootballTeam) => {
+  if (footballTeam?.shortName && footballTeam.shortName.length <= SHORT_NAME_MAX_LENGTH) {
+    return footballTeam.shortName;
+  }
+  if (footballTeam?.tla) return footballTeam.tla;
+  return name.slice(0, SHORT_NAME_MAX_LENGTH);
+};
 
 const formatNumber = (value: number | null, suffix = "") =>
   value === null ? LABELS.EMPTY : `${value}${suffix}`;
@@ -112,6 +120,7 @@ export const FootballTeam = () => {
   const [team, setTeam] = useState<ITeam | null>(null);
   const [stats, setStats] = useState<ITeamSeasonStats | null>(null);
   const [matches, setMatches] = useState<ITeamSeasonMatch[]>([]);
+  const [leagueTeams, setLeagueTeams] = useState<IFootballTeam[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const themeMode = useTheme().palette.mode as ThemeMode;
@@ -126,6 +135,25 @@ export const FootballTeam = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [externalId]);
+
+  // Короткие названия и коды команд лиги — из таблицы football-data (не критично, если не загрузится)
+  useEffect(() => {
+    if (!competitionCode) return;
+    let isCancelled = false;
+    getCompetitionStandings(competitionCode)
+      .then((data) => {
+        if (isCancelled) return;
+        const table = data.standings.find((s) => s.type === STANDINGS_TOTAL)?.table ?? [];
+        setLeagueTeams(table.map((row) => row.team));
+      })
+      .catch((err) => console.error(LABELS.LOAD_ERROR, err));
+    return () => {
+      isCancelled = true;
+    };
+  }, [competitionCode]);
+
+  const findLeagueTeam = (teamName: string, teamCrest?: string | null) =>
+    leagueTeams.find((t) => (teamCrest && t.crest === teamCrest) || t.name === teamName);
 
   useEffect(() => {
     const id = Number(externalId);
@@ -266,11 +294,21 @@ export const FootballTeam = () => {
               </TableHead>
               <TableBody>
                 {sortedMatches.map((match) => {
-                  const resultChip = RESULT_CHIP[match.result];
                   const pair = <T,>(value: T, opponentValue: T) =>
                     toHomeAway(match.is_home, value, opponentValue);
-                  const ownTeam = { name: title, crest: crestUrl };
-                  const opponent = { name: match.opponent.name, crest: match.opponent.crest_url ?? undefined };
+                  const ownTeam = {
+                    name: title,
+                    shortName: toShortName(title, findLeagueTeam(title, crestUrl)),
+                    crest: crestUrl,
+                  };
+                  const opponent = {
+                    name: match.opponent.name,
+                    shortName: toShortName(
+                      match.opponent.name,
+                      findLeagueTeam(match.opponent.name, match.opponent.crest_url)
+                    ),
+                    crest: match.opponent.crest_url ?? undefined,
+                  };
                   const [home, away] = pair(ownTeam, opponent);
                   const opponentPossession =
                     match.possession === null ? null : POSSESSION_TOTAL - match.possession;
@@ -290,9 +328,10 @@ export const FootballTeam = () => {
                               <Avatar src={side.crest} sx={{ width: 22, height: 22 }} />
                               <Typography
                                 variant="body2"
+                                title={side.name}
                                 fontWeight={side === ownTeam ? 700 : 400}
                               >
-                                {side.name}
+                                {side.shortName}
                               </Typography>
                             </Box>
                           ))}
@@ -303,7 +342,6 @@ export const FootballTeam = () => {
                           <Typography fontWeight={700}>
                             {homeGoals}:{awayGoals}
                           </Typography>
-                          <Chip size="small" label={resultChip.label} color={resultChip.color} />
                           {match.comebacks > 0 && (
                             <Chip
                               size="small"
