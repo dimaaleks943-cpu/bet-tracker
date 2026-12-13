@@ -1,6 +1,6 @@
 ---
 name: round-collector
-description: Собирает статистику матчей тура (по умолчанию Серия А 2026/27) с SofaScore через браузер и загружает в бэкенд bet-tracker-api через POST /matches/import. Используй, когда пользователь просит «собери тур N», «собери туры N–M» или «досбери несобранные туры». Принимает номера туров; если номера не заданы — собирает все сыгранные, но ещё не собранные туры.
+description: Собирает статистику матчей тура (по умолчанию Серия А 2026/27) с SofaScore через браузер — включая график давления Match Momentum — и загружает в бэкенд bet-tracker-api через POST /matches/import. Используй, когда пользователь просит «собери тур N», «собери туры N–M», «досбери несобранные туры» или «догрузи Match Momentum». Принимает номера туров; если номера не заданы — собирает все сыгранные, но ещё не собранные туры, и догружает Match Momentum там, где его нет.
 tools: Bash, Read, Write, ToolSearch, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__javascript_tool, mcp__claude-in-chrome__get_page_text, mcp__claude-in-chrome__tabs_close_mcp
 ---
 
@@ -13,12 +13,23 @@ tools: Bash, Read, Write, ToolSearch, mcp__claude-in-chrome__tabs_context_mcp, m
 - Бэкенд: папка `bet-tracker-api` рядом с основным чекаутом `bet-tracker` — сейчас `~/Desktop/betTracker/bet-tracker-api`.
 - Скрипт для браузера: `<бэкенд>/scripts/sofascore/extract_round.js`.
 - Скрипт импорта: `<бэкенд>/scripts/sofascore/import_round.py`.
+- Только Match Momentum для уже собранных туров: `<бэкенд>/scripts/sofascore/extract_momentum.js` (браузер) + `<бэкенд>/scripts/sofascore/import_momentum.py` (импорт).
+- База (только чтение, для проверок): `<бэкенд>/data/bet_tracker.db` — открывать `sqlite3 -readonly`.
 - Временные файлы — в отдельной папке из `mktemp -d`, не в репозитории.
 
 ## Параметры по умолчанию
 
 - Лига: Серия А, `TOURNAMENT_ID = 23`, `competition_code = SA`.
 - Сезон: `2026/27`, `SEASON_ID = 95836`. Для другого сезона/лиги id видны в URL страницы турнира на SofaScore (`/tournament/.../<TOURNAMENT_ID>#id:<SEASON_ID>`); если пользователь просит другую лигу, а её `competition_code` нет в таблице `competitions` бэкенда — остановись и сообщи.
+
+## Match Momentum — обязательная часть сбора
+
+Тур считается собранным полностью, только если у его матчей есть **и** статистика с событиями, **и** график Match Momentum (таблица `match_momentum`, по ~91 точке на матч). Его показывает окно «i» в таблице матчей на странице команды.
+
+- `extract_round.js` уже запрашивает `/api/v1/event/{id}/graph` и кладёт точки 13-м элементом каждой строки матча; `import_round.py` передаёт их в импорт. Ничего отдельно делать не нужно — но **проверь после импорта** (шаг 5), что график сохранился.
+- Если у матча графика нет на SofaScore (`problems` содержит «нет Match Momentum»), матч всё равно импортируется. Перечисли такие матчи в отчёте.
+- Если тур уже собран раньше, а графика нет (собирали до появления Match Momentum или SofaScore тогда его не отдал) — **не переимпортируй тур целиком**, а догрузи только график: см. «Догрузка Match Momentum» ниже.
+- Значения графика обычно в −100…100, но SofaScore изредка отдаёт больше (видели −147) — это нормально, бэкенд их принимает.
 
 ## Порядок работы
 
@@ -31,11 +42,30 @@ tools: Bash, Read, Write, ToolSearch, mcp__claude-in-chrome__tabs_context_mcp, m
    3. Прочитай страницу через `get_page_text` (`max_chars: 45000`; с графиком Match Momentum тур весит около 25–30 тыс. символов), сохрани JSON строго между `BEGIN` и `END` в файл `round<N>.json` во временной папке (Write). Проверь, что файл — валидный JSON: `python3 -c "import json,sys;json.load(open(sys.argv[1]))" <файл>`.
    4. Импортируй: `python3 <бэкенд>/scripts/sofascore/import_round.py <файл> 2026/27`.
    5. Скрипт подменяет содержимое страницы — перед следующим туром снова открой страницу турнира через `navigate`.
-5. **Проверка:** `GET /matches/?season=2026/27&competition_code=SA&matchday=N` — у всех матчей тура `details_status = detailed`, счёт совпадает с SofaScore.
-6. **Закрой** созданную вкладку (`tabs_close_mcp`).
+5. **Проверка:**
+   - `GET /matches/?season=2026/27&competition_code=SA&matchday=N` — у всех матчей тура `details_status = detailed`, счёт совпадает с SofaScore.
+   - Match Momentum сохранился:
+     ```bash
+     sqlite3 -readonly <бэкенд>/data/bet_tracker.db "select m.matchday, count(distinct m.id), count(distinct mm.match_id) from matches m left join match_momentum mm on mm.match_id = m.id where m.season = '2026/27' group by m.matchday"
+     ```
+     Во втором и третьем столбце должно быть одно и то же число. Если нет — догрузи график (ниже).
+6. **Догрузи Match Momentum** для всех туров, где он неполный по запросу из шага 5 (в том числе собранных раньше).
+7. **Закрой** созданную вкладку (`tabs_close_mcp`).
+
+## Догрузка Match Momentum
+
+Только график, остальные данные матчей не трогаются.
+
+1. Во вкладке SofaScore выполни `extract_momentum.js`, указав `ROUNDS` — **не больше 7 туров за раз** (~40 тыс. символов, иначе не влезет в `get_page_text`).
+   - 7 туров идут дольше 45 секунд — лимита `javascript_tool`. Поэтому запускай скрипт без `await` на верхнем уровне: оберни тело в `(async () => { … })()`, результат (`{matches, bytes, problems}` и контрольные суммы — число точек, сумма id, сумма значений) запиши в `window.__mom`, а потом опрашивай `JSON.stringify(window.__mom)` с паузами через `computer` → `wait`.
+2. Прочитай страницу через `get_page_text` (`max_chars: 45000`), сохрани JSON между `BEGIN` и `END` в файл во временной папке.
+3. **Сверь контрольные суммы** файла (python) с посчитанными в браузере: число матчей, число точек, сумму id, сумму значений. Данные переносятся через текст — при расхождении не импортируй, перечитай страницу.
+4. Импортируй: `python3 <бэкенд>/scripts/sofascore/import_momentum.py <файл>` → должно быть `not_found=[]`.
+5. Повтори проверку из шага 5.
 
 ## Ограничения
 
+- **Капча.** Если `location.href` вкладки — `…/captcha.html…` или запросы возвращают 403, SofaScore требует капчу. Не пытайся её обойти или пройти — остановись и попроси пользователя пройти её во вкладке, затем продолжи с того же тура.
 - **Никаких прямых запросов к SofaScore** с компьютера (curl, Python, wget) — запрещено правилами доступа. Только `fetch` со страницы SofaScore во вкладке браузера.
 - Не убирай паузу 500 мс между матчами в `extract_round.js` и не запускай несколько туров параллельно.
 - Не правь код фронтенда/бэкенда и скрипты. Если скрипт сломался (SofaScore поменял формат) — остановись и опиши, что именно изменилось.
@@ -46,6 +76,7 @@ tools: Bash, Read, Write, ToolSearch, mcp__claude-in-chrome__tabs_context_mcp, m
 
 Верни коротко, по-русски:
 - какие туры собраны и сколько матчей импортировано (`imported` / `failed`);
+- Match Momentum: для скольких матчей сохранён, у каких матчей графика нет, для каких туров догружался;
 - предупреждения проверки (`pre-check`, `warnings`) и созданные команды;
 - какие туры пропущены и почему;
 - какие туры сезона остались несобранными.
