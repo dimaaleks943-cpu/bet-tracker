@@ -12,7 +12,8 @@ export const MESSAGES = {
   BUDGET_FETCH_ERROR: "Ошибка при получении данных бюджета:",
   FOOTBALL_FETCH_ERROR: "Ошибка при загрузке футбольных данных:",
   FOOTBALL_API_KEY_MISSING:
-    "Добавьте VITE_FOOTBALL_DATA_API_KEY в .env (ключ с football-data.org)",
+    "Добавьте FOOTBALL_DATA_API_KEY в .env бэкенда (ключ с football-data.org) и перезапустите его",
+  FOOTBALL_RATE_LIMIT: "football-data.org: исчерпан лимит запросов, попробуйте через минуту",
   DELETE_CONFIRM: "Удалить эту запись?",
   THEME_MODE_PROVIDER_ERROR: "useThemeMode must be used within ThemeModeProvider",
 } as const;

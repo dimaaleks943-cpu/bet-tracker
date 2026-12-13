@@ -22,8 +22,8 @@ import {
   getCompetitionStandings,
   getCompetitions,
 } from "../../api/football.api";
+import { isAxiosError } from "axios";
 import { TabPanel } from "../../components/TabPanel/TabPanel";
-import { FOOTBALL_DATA_API_KEY } from "../../constants/api.consts";
 import { MESSAGES } from "../../constants/messages.consts";
 import {
   buildFootballMatchRoute,
@@ -115,6 +115,17 @@ const splitRoundsByCurrent = (
   };
 };
 
+const HTTP_SERVICE_UNAVAILABLE = 503;
+const HTTP_TOO_MANY_REQUESTS = 429;
+
+/** Бэкенд отвечает 503, если не задан ключ football-data, и 429 — если исчерпан лимит запросов */
+const toFootballErrorMessage = (err: unknown) => {
+  const status = isAxiosError(err) ? err.response?.status : undefined;
+  if (status === HTTP_SERVICE_UNAVAILABLE) return MESSAGES.FOOTBALL_API_KEY_MISSING;
+  if (status === HTTP_TOO_MANY_REQUESTS) return MESSAGES.FOOTBALL_RATE_LIMIT;
+  return MESSAGES.FOOTBALL_FETCH_ERROR;
+};
+
 const FOOTBALL_LABELS = {
   TITLE: "Футбольная статистика",
   SOURCE: "Данные: football-data.org",
@@ -191,7 +202,6 @@ export const Football = () => {
   const [error, setError] = useState<string | null>(null);
   const [showPastRounds, setShowPastRounds] = useState(false);
 
-  const hasApiKey = Boolean(FOOTBALL_DATA_API_KEY);
   /** Сыгранные матчи лиги из нашей базы: ключ пары команд → matches.id */
   const [playedMatchIds, setPlayedMatchIds] = useState<Map<string, number>>(new Map());
 
@@ -210,10 +220,6 @@ export const Football = () => {
   };
 
   const fetchCompetitions = useCallback(async () => {
-    if (!hasApiKey) {
-      setError(MESSAGES.FOOTBALL_API_KEY_MISSING);
-      return;
-    }
     setIsLoadingCompetitions(true);
     setError(null);
     try {
@@ -222,14 +228,14 @@ export const Football = () => {
       setCompetitions(sorted);
     } catch (err) {
       console.error(MESSAGES.FOOTBALL_FETCH_ERROR, err);
-      setError(MESSAGES.FOOTBALL_FETCH_ERROR);
+      setError(toFootballErrorMessage(err));
     } finally {
       setIsLoadingCompetitions(false);
     }
-  }, [hasApiKey]);
+  }, []);
 
   const fetchCompetitionData = useCallback(async (code: string) => {
-    if (!code || !hasApiKey) {
+    if (!code) {
       return;
     }
     setIsLoadingData(true);
@@ -244,11 +250,11 @@ export const Football = () => {
       setStandings(totalTable?.table ?? []);
     } catch (err) {
       console.error(MESSAGES.FOOTBALL_FETCH_ERROR, err);
-      setError(MESSAGES.FOOTBALL_FETCH_ERROR);
+      setError(toFootballErrorMessage(err));
     } finally {
       setIsLoadingData(false);
     }
-  }, [hasApiKey]);
+  }, []);
 
   const rounds = useMemo(() => groupMatchesByRound(matches), [matches]);
   const currentRound = useMemo(() => findCurrentRound(rounds), [rounds]);
@@ -382,184 +388,182 @@ export const Football = () => {
         </Paper>
       )}
 
-      {hasApiKey && (
-        <>
-          <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-            {FOOTBALL_LABELS.LEAGUES}
-          </Typography>
+      <>
+        <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+          {FOOTBALL_LABELS.LEAGUES}
+        </Typography>
 
-          {isLoadingCompetitions ? (
-            <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-              <CircularProgress />
-            </Box>
-          ) : (
-            <Box
-              sx={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
-                gap: 2,
-                mb: 4,
-              }}
-            >
-              {competitions.map((comp) => {
-                const isSelected = comp.code === selectedCode;
+        {isLoadingCompetitions ? (
+          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+            <CircularProgress />
+          </Box>
+        ) : (
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
+              gap: 2,
+              mb: 4,
+            }}
+          >
+            {competitions.map((comp) => {
+              const isSelected = comp.code === selectedCode;
 
-                return (
-                  <Paper
-                    key={comp.code}
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={isSelected}
-                    aria-label={comp.name}
-                    onClick={() => setSelectedCode(comp.code)}
-                    onKeyDown={(event) => handleCardKeyDown(event, comp.code, setSelectedCode)}
-                    sx={{
-                      p: 2,
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      gap: 1,
-                      cursor: "pointer",
-                      border: 2,
-                      borderColor: isSelected ? "primary.main" : "custom.border",
-                      bgcolor: isSelected ? "custom.primarySoft" : "background.paper",
-                      transition: "border-color 0.2s, background-color 0.2s",
-                      "&:hover": {
-                        borderColor: "primary.main",
-                      },
-                      "&:focus-visible": {
-                        outline: 2,
-                        outlineColor: "primary.main",
-                        outlineOffset: 2,
-                      },
-                    }}
+              return (
+                <Paper
+                  key={comp.code}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
+                  aria-label={comp.name}
+                  onClick={() => setSelectedCode(comp.code)}
+                  onKeyDown={(event) => handleCardKeyDown(event, comp.code, setSelectedCode)}
+                  sx={{
+                    p: 2,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    gap: 1,
+                    cursor: "pointer",
+                    border: 2,
+                    borderColor: isSelected ? "primary.main" : "custom.border",
+                    bgcolor: isSelected ? "custom.primarySoft" : "background.paper",
+                    transition: "border-color 0.2s, background-color 0.2s",
+                    "&:hover": {
+                      borderColor: "primary.main",
+                    },
+                    "&:focus-visible": {
+                      outline: 2,
+                      outlineColor: "primary.main",
+                      outlineOffset: 2,
+                    },
+                  }}
+                >
+                  <Avatar
+                    src={comp.emblem}
+                    alt={comp.name}
+                    variant="rounded"
+                    sx={{ width: 56, height: 56, bgcolor: "background.default" }}
+                  />
+                  <Typography
+                    variant="body2"
+                    fontWeight={600}
+                    align="center"
+                    sx={{ lineHeight: 1.3 }}
                   >
-                    <Avatar
-                      src={comp.emblem}
-                      alt={comp.name}
-                      variant="rounded"
-                      sx={{ width: 56, height: 56, bgcolor: "background.default" }}
-                    />
-                    <Typography
-                      variant="body2"
-                      fontWeight={600}
-                      align="center"
-                      sx={{ lineHeight: 1.3 }}
-                    >
-                      {comp.name}
+                    {comp.name}
+                  </Typography>
+                  {comp.area?.name && (
+                    <Typography variant="caption" color="text.secondary" align="center">
+                      {comp.area.name}
                     </Typography>
-                    {comp.area?.name && (
-                      <Typography variant="caption" color="text.secondary" align="center">
-                        {comp.area.name}
-                      </Typography>
-                    )}
-                  </Paper>
-                );
-              })}
-            </Box>
-          )}
+                  )}
+                </Paper>
+              );
+            })}
+          </Box>
+        )}
 
-          {!selectedCode && !isLoadingCompetitions && competitions.length > 0 && (
-            <Typography color="text.secondary" sx={{ mb: 3 }}>
-              {FOOTBALL_LABELS.SELECT_LEAGUE}
-            </Typography>
-          )}
+        {!selectedCode && !isLoadingCompetitions && competitions.length > 0 && (
+          <Typography color="text.secondary" sx={{ mb: 3 }}>
+            {FOOTBALL_LABELS.SELECT_LEAGUE}
+          </Typography>
+        )}
 
-          {selectedCode && (
-            <>
-              <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
-                <Tab label={FOOTBALL_LABELS.STANDINGS} />
-                <Tab label={FOOTBALL_LABELS.CALENDAR} />
-              </Tabs>
+        {selectedCode && (
+          <>
+            <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
+              <Tab label={FOOTBALL_LABELS.STANDINGS} />
+              <Tab label={FOOTBALL_LABELS.CALENDAR} />
+            </Tabs>
 
-              {isLoadingData ? (
-                <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
-                  <CircularProgress />
-                </Box>
+            {isLoadingData ? (
+              <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
+                <CircularProgress />
+              </Box>
+            ) : (
+              <>
+            <TabPanel value={tab} index={FootballTab.Standings}>
+              {standings.length === 0 ? (
+                <Typography color="text.secondary">{FOOTBALL_LABELS.NO_STANDINGS}</Typography>
               ) : (
-                <>
-              <TabPanel value={tab} index={FootballTab.Standings}>
-                {standings.length === 0 ? (
-                  <Typography color="text.secondary">{FOOTBALL_LABELS.NO_STANDINGS}</Typography>
-                ) : (
-                  <TableContainer component={Paper} sx={{ border: 1, borderColor: "custom.border" }}>
-                    <Table size="small">
-                      <TableHead>
-                        <TableRow>
-                          <TableCell>{FOOTBALL_LABELS.COL_POS}</TableCell>
-                          <TableCell>{FOOTBALL_LABELS.COL_TEAM}</TableCell>
-                          <TableCell align="center">{FOOTBALL_LABELS.COL_PLAYED}</TableCell>
-                          <TableCell align="center">{FOOTBALL_LABELS.COL_WDL}</TableCell>
-                          <TableCell align="center">{FOOTBALL_LABELS.COL_GD}</TableCell>
-                          <TableCell align="center">{FOOTBALL_LABELS.COL_POINTS}</TableCell>
+                <TableContainer component={Paper} sx={{ border: 1, borderColor: "custom.border" }}>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>{FOOTBALL_LABELS.COL_POS}</TableCell>
+                        <TableCell>{FOOTBALL_LABELS.COL_TEAM}</TableCell>
+                        <TableCell align="center">{FOOTBALL_LABELS.COL_PLAYED}</TableCell>
+                        <TableCell align="center">{FOOTBALL_LABELS.COL_WDL}</TableCell>
+                        <TableCell align="center">{FOOTBALL_LABELS.COL_GD}</TableCell>
+                        <TableCell align="center">{FOOTBALL_LABELS.COL_POINTS}</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {standings.map((row) => (
+                        <TableRow key={row.team.id} hover>
+                          <TableCell>{row.position}</TableCell>
+                          <TableCell>
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                              <Avatar src={row.team.crest} sx={{ width: 24, height: 24 }} />
+                              <Link
+                                component={RouterLink}
+                                to={buildFootballTeamRoute(row.team.id, {
+                                  name: row.team.name,
+                                  competition: selectedCode,
+                                  crest: row.team.crest,
+                                })}
+                                underline="hover"
+                                color="inherit"
+                              >
+                                {row.team.name}
+                              </Link>
+                            </Box>
+                          </TableCell>
+                          <TableCell align="center">{row.playedGames}</TableCell>
+                          <TableCell align="center">
+                            {row.won}-{row.draw}-{row.lost}
+                          </TableCell>
+                          <TableCell align="center">{row.goalDifference}</TableCell>
+                          <TableCell align="center" sx={{ fontWeight: 700 }}>
+                            {row.points}
+                          </TableCell>
                         </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {standings.map((row) => (
-                          <TableRow key={row.team.id} hover>
-                            <TableCell>{row.position}</TableCell>
-                            <TableCell>
-                              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                                <Avatar src={row.team.crest} sx={{ width: 24, height: 24 }} />
-                                <Link
-                                  component={RouterLink}
-                                  to={buildFootballTeamRoute(row.team.id, {
-                                    name: row.team.name,
-                                    competition: selectedCode,
-                                    crest: row.team.crest,
-                                  })}
-                                  underline="hover"
-                                  color="inherit"
-                                >
-                                  {row.team.name}
-                                </Link>
-                              </Box>
-                            </TableCell>
-                            <TableCell align="center">{row.playedGames}</TableCell>
-                            <TableCell align="center">
-                              {row.won}-{row.draw}-{row.lost}
-                            </TableCell>
-                            <TableCell align="center">{row.goalDifference}</TableCell>
-                            <TableCell align="center" sx={{ fontWeight: 700 }}>
-                              {row.points}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                )}
-                  </TabPanel>
-
-                  <TabPanel value={tab} index={FootballTab.Calendar}>
-                    {rounds.length === 0 ? (
-                      <Typography color="text.secondary">{FOOTBALL_LABELS.NO_MATCHES}</Typography>
-                    ) : (
-                      <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                        {showPastRounds && pastRounds.map(renderRound)}
-                        {pastRounds.length > 0 && (
-                          <Box sx={{ display: "flex", justifyContent: "center" }}>
-                            <Button
-                              variant="outlined"
-                              size="small"
-                              onClick={() => setShowPastRounds((prev) => !prev)}
-                            >
-                              {showPastRounds
-                                ? FOOTBALL_LABELS.HIDE_PAST_ROUNDS
-                                : `${FOOTBALL_LABELS.SHOW_PAST_ROUNDS} (${pastRounds.length})`}
-                            </Button>
-                          </Box>
-                        )}
-                        {upcomingRounds.map(renderRound)}
-                      </Box>
-                    )}
-                  </TabPanel>
-                </>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
               )}
-            </>
-          )}
-        </>
-      )}
+                </TabPanel>
+
+                <TabPanel value={tab} index={FootballTab.Calendar}>
+                  {rounds.length === 0 ? (
+                    <Typography color="text.secondary">{FOOTBALL_LABELS.NO_MATCHES}</Typography>
+                  ) : (
+                    <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                      {showPastRounds && pastRounds.map(renderRound)}
+                      {pastRounds.length > 0 && (
+                        <Box sx={{ display: "flex", justifyContent: "center" }}>
+                          <Button
+                            variant="outlined"
+                            size="small"
+                            onClick={() => setShowPastRounds((prev) => !prev)}
+                          >
+                            {showPastRounds
+                              ? FOOTBALL_LABELS.HIDE_PAST_ROUNDS
+                              : `${FOOTBALL_LABELS.SHOW_PAST_ROUNDS} (${pastRounds.length})`}
+                          </Button>
+                        </Box>
+                      )}
+                      {upcomingRounds.map(renderRound)}
+                    </Box>
+                  )}
+                </TabPanel>
+              </>
+            )}
+          </>
+        )}
+      </>
     </Box>
   );
 };

@@ -17,7 +17,7 @@ cd ../bet-tracker-api && .venv/bin/python -m uvicorn app.main:app --reload --por
 ```
 
 - Адрес бэка — `VITE_API_BASE_URL` (по умолчанию `http://127.0.0.1:8000`), `src/constants/api.consts.ts`.
-- football-data.org — через vite-proxy `/football-api` (`vite.config.ts`), ключ `VITE_FOOTBALL_DATA_API_KEY` в `.env` (файл не коммитить).
+- football-data.org — **только через наш бэкенд** (`/football/...`, `src/api/football.api.ts`): он хранит ключ (`FOOTBALL_DATA_API_KEY` в `.env` бэкенда, не коммитить) и кэширует ответы в базе (лиги — сутки, календарь и таблица — 15 минут). Фронт ключа не знает и в football-data напрямую не ходит.
 - Проверка: `npx tsc --noEmit -p .` и `npm run lint`. В `BetForm.tsx` и `useThemeMode.tsx` есть 2 старых предупреждения `react-refresh` — `lint` с `--max-warnings 0` из-за них падает; свои файлы проверяй точечно.
 
 ## Документация — что где
@@ -35,8 +35,8 @@ cd ../bet-tracker-api && .venv/bin/python -m uvicorn app.main:app --reload --por
 | `/` | `Bets` | Список ставок: поиск, фильтры, добавление/редактирование (`BetModal`, `BetForm`) | наш API `/bets/`, `/teams/` |
 | `/statistics` | `Statistics` | Прибыль, оборот, средний коэффициент, график баланса (recharts) | `/bets/`, `/budget/` |
 | `/budget` | `Budget` | Банкролл: стартовый баланс, пополнения, снятия, прибыль со ставок | `/budget/transactions/`, `/budget/summary/` |
-| `/football` | `Football` | Карточки лиг → вкладки **«Таблица»** (первая) и **«Календарь»** (матчи по турам, автопрокрутка к текущему туру). Название команды в таблице → страница команды; строка матча в календаре → **сыгранный и собранный в нашу базу** — страница сыгранного матча, иначе — превью | football-data.org напрямую; сопоставление с нашей базой — `GET /matches/` (пара `external_id` команд) |
-| `/football/:competition/match/:matchId` | `FootballMatch` | Превью матча (статистика команд перед матчем): хозяева слева, гости справа; сезонные средние обеих команд (В-Н-П, владение, угловые) | матч — football-data; статистика — `POST /teams/season-stats/batch` |
+| `/football` | `Football` | Карточки лиг → вкладки **«Таблица»** (первая) и **«Календарь»** (матчи по турам, автопрокрутка к текущему туру). Название команды в таблице → страница команды; строка матча в календаре → **сыгранный и собранный в нашу базу** — страница сыгранного матча, иначе — превью | football-data.org через бэкенд (`/football/...`, с кэшем); сопоставление с нашей базой — `GET /matches/` (пара `external_id` команд) |
+| `/football/:competition/match/:matchId` | `FootballMatch` | Превью матча (статистика команд перед матчем): хозяева слева, гости справа; сезонные средние обеих команд (В-Н-П, владение, угловые) | матч — football-data (через бэкенд); статистика — `POST /teams/season-stats/batch` |
 | `/football/result/:matchId` | `FootballPlayedMatch` | Сыгранный матч из нашей базы (`matchId` — `matches.id`): счёт; «Статистика матча» (матч / таймы, из `extra` SofaScore); «Ход матча» — вертикальный график: время сверху вниз, хозяева слева, гости справа, давление + голы (автор, счёт) + угловые. Открывается из календаря и из колонки «Матч» на странице команды | `GET /matches/{id}` (+ `momentum`, `team_stats[].extra`) |
 | `/football/team/:externalId` | `FootballTeam` | Страница клуба: сезонные показатели, графики голов/угловых по отрезкам, таблица матчей (клик по ячейке «Матч» → страница сыгранного матча, по сопернику → его страница; «i» — хронология с Match Momentum) | `/teams/resolve`, `/teams/{id}/season-stats`, `/teams/{id}/season-matches` |
 
