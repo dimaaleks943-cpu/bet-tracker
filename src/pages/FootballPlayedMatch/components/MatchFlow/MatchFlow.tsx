@@ -7,10 +7,14 @@ import {
   MatchEventType,
 } from "../../../../interfaces/match.interface";
 import { MatchPeriod } from "../../../../interfaces/team.interface";
+import { SEMANTIC_COLORS } from "../../../../constants/color/color.consts";
 
 const LABELS = {
   TITLE: "Ход матча",
-  SUBTITLE: "Давление (Match Momentum), голы и угловые по минутам",
+  SUBTITLE: "Давление (Match Momentum), голы, угловые и карточки по минутам",
+  YELLOW_CARD: "Жёлтая карточка",
+  RED_CARD: "Красная карточка",
+  LEGEND_CARD: "карточка",
   HALF_TIME: "Перерыв",
   FULL_TIME: "Конец матча",
   GOAL: "Гол",
@@ -26,22 +30,27 @@ const LABELS = {
 
 /**
  * Геометрия (viewBox): время идёт сверху вниз, хозяева — слева от центральной оси, гости — справа.
- * Слева направо: минуты | подписи голов хозяев | мячи хозяев | полоса давления | мячи гостей | подписи гостей.
+ * Слева направо: минуты | подписи хозяев | мячи | карточки | полоса давления | карточки | мячи | подписи гостей.
+ * Полоса давления занимает больше половины ширины — это главный элемент графика.
  */
 const LAYOUT = {
-  WIDTH: 800,
-  HEADER: 64,
-  CREST: 40,
-  TICK_X: 36,
-  HOME_BALL_X: 216,
-  AREA_LEFT: 240,
-  AREA_RIGHT: 560,
-  AWAY_BALL_X: 584,
+  WIDTH: 1040,
+  HEADER: 72,
+  CREST: 48,
+  TICK_X: 34,
+  HOME_BALL_X: 206,
+  HOME_CARD_X: 232,
+  AREA_LEFT: 250,
+  AREA_RIGHT: 790,
+  AWAY_CARD_X: 808,
+  AWAY_BALL_X: 834,
   LABEL_GAP: 18,
-  PX_PER_MINUTE: 9,
+  PX_PER_MINUTE: 10,
   HALF_GAP: 44,
   FOOTER: 36,
-  CORNER_LENGTH: 64,
+  CORNER_LENGTH: 84,
+  CARD_WIDTH: 10,
+  CARD_HEIGHT: 14,
   FLAG_WIDTH: 10,
   FLAG_HEIGHT: 13,
   GOAL_RADIUS: 11,
@@ -68,6 +77,13 @@ const formatMinute = (event: IMatchEvent) =>
 
 const isGoal = (event: IMatchEvent) => GOAL_EVENT_TYPES.includes(event.type);
 
+const CARD_TYPES: readonly MatchEventType[] = [MatchEventType.YellowCard, MatchEventType.RedCard];
+
+const CARD_STYLE: Record<string, { color: string; label: string }> = {
+  [MatchEventType.YellowCard]: { color: SEMANTIC_COLORS.yellowCard, label: LABELS.YELLOW_CARD },
+  [MatchEventType.RedCard]: { color: SEMANTIC_COLORS.redCard, label: LABELS.RED_CARD },
+};
+
 const shortName = (fullName: string | null) => (fullName ? fullName.split(" ").slice(-1)[0] : "");
 
 export const MatchFlow = ({ match }: { match: IMatchDetail }) => {
@@ -83,7 +99,7 @@ export const MatchFlow = ({ match }: { match: IMatchDetail }) => {
   const homeId = match.home_team.id;
   const events = match.events.filter(
     (event) =>
-      (isGoal(event) || event.type === MatchEventType.Corner) &&
+      (isGoal(event) || CARD_TYPES.includes(event.type) || event.type === MatchEventType.Corner) &&
       HALVES.some((half) => half.period === event.period)
   );
   const momentum = match.momentum;
@@ -178,7 +194,7 @@ export const MatchFlow = ({ match }: { match: IMatchDetail }) => {
         {LABELS.SUBTITLE}
       </Typography>
 
-      <Box sx={{ width: "100%", maxWidth: LAYOUT.WIDTH, mx: "auto" }}>
+      <Box sx={{ width: "100%" }}>
         <svg
           width="100%"
           viewBox={`0 0 ${LAYOUT.WIDTH} ${svgHeight}`}
@@ -353,7 +369,9 @@ export const MatchFlow = ({ match }: { match: IMatchDetail }) => {
             const edgeX = isHome ? LAYOUT.AREA_LEFT : LAYOUT.AREA_RIGHT;
             const color = isHome ? homeColor : awayColor;
             const label = goalLabel(event, isHome);
-            const labelX = isHome ? ballX - LAYOUT.LABEL_GAP : ballX + LAYOUT.LABEL_GAP;
+            const labelX = isHome
+              ? LAYOUT.HOME_BALL_X - LAYOUT.LABEL_GAP
+              : LAYOUT.AWAY_BALL_X + LAYOUT.LABEL_GAP;
             return (
               <g key={event.id}>
                 <title>{`${LABELS.GOAL} ${label.minute} — ${label.name}, ${label.score}`}</title>
@@ -384,6 +402,46 @@ export const MatchFlow = ({ match }: { match: IMatchDetail }) => {
               </g>
             );
           })}
+
+          {/* Карточки — у края полосы своей команды, подпись: минута и фамилия */}
+          {events
+            .filter((event) => CARD_TYPES.includes(event.type))
+            .map((event) => {
+              const isHome = event.team_id === homeId;
+              const y = eventY(event);
+              const cardX = isHome ? LAYOUT.HOME_CARD_X : LAYOUT.AWAY_CARD_X;
+              const style = CARD_STYLE[event.type];
+              const labelX = isHome
+                ? LAYOUT.HOME_BALL_X - LAYOUT.LABEL_GAP
+                : LAYOUT.AWAY_BALL_X + LAYOUT.LABEL_GAP;
+              const name = shortName(event.player_name);
+              return (
+                <g key={event.id}>
+                  <title>
+                    {`${style.label} ${formatMinute(event)} — ${name || (isHome ? match.home_team.name : match.away_team.name)}`}
+                  </title>
+                  <rect
+                    x={cardX - LAYOUT.CARD_WIDTH / 2}
+                    y={y - LAYOUT.CARD_HEIGHT / 2}
+                    width={LAYOUT.CARD_WIDTH}
+                    height={LAYOUT.CARD_HEIGHT}
+                    rx={2}
+                    fill={style.color}
+                    stroke={surfaceColor}
+                    strokeWidth={1}
+                  />
+                  <text
+                    x={labelX}
+                    y={y + 4}
+                    fontSize={LAYOUT.TICK_FONT}
+                    textAnchor={isHome ? "end" : "start"}
+                    fill={textColor}
+                  >
+                    {`${formatMinute(event)} ${name}`}
+                  </text>
+                </g>
+              );
+            })}
         </svg>
       </Box>
 
@@ -400,7 +458,7 @@ export const MatchFlow = ({ match }: { match: IMatchDetail }) => {
           </Box>
         ))}
         <Typography variant="caption" color="text.secondary">
-          {GOAL_ICON} {LABELS.LEGEND_GOAL} · ▸ {LABELS.LEGEND_CORNER}
+          {GOAL_ICON} {LABELS.LEGEND_GOAL} · ▸ {LABELS.LEGEND_CORNER} · ▮ {LABELS.LEGEND_CARD}
           {momentum.length > 0 && ` · ${LABELS.LEGEND_MOMENTUM}`}
         </Typography>
       </Box>

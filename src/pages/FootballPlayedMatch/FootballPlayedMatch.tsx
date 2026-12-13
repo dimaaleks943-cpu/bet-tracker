@@ -160,7 +160,8 @@ export const FootballPlayedMatch = () => {
         <Box
           sx={{
             display: "grid",
-            gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) minmax(0, 1fr)" },
+            // «Ход матча» — главный блок, ему больше места
+            gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 5fr) minmax(0, 7fr)" },
             gap: 2,
             mt: 2,
             alignItems: "start",

@@ -72,6 +72,10 @@ export const SEMANTIC_COLORS = {
   returnSoftLight: "#F5F5F5",
   returnSoftDark: "#2A2A2A",
 
+  // Карточки в хронологии матча
+  yellowCard: "#F2C230",
+  redCard: PALETTE.error,
+
   cashedOut: PALETTE.warning,
   cashedOutSoftLight: "#FFF3E0",
   cashedOutSoftDark: "#3D2E1B",
