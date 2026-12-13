@@ -1,5 +1,5 @@
 import { IFootballTeam } from "../../interfaces/football.interface";
-import { MatchPeriod, MatchResult } from "../../interfaces/team.interface";
+import { MatchResult } from "../../interfaces/team.interface";
 
 /** Что показываем в таблице угловых по отрезкам */
 export enum CornerMetric {
@@ -17,13 +17,6 @@ export interface IRecentMatch {
   goalsFor: number;
   goalsAgainst: number;
   result: MatchResult;
-}
-
-/** 15-минутный отрезок: угловой попадает в первый отрезок своего тайма, где minute <= maxMinute */
-export interface ICornerInterval {
-  label: string;
-  period: MatchPeriod;
-  maxMinute: number;
 }
 
 export interface ICornerIntervalValues {

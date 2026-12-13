@@ -97,3 +97,35 @@ export interface ITeamSeasonStatsBatchItem {
   team: ITeam | null;
   stats: ITeamSeasonStats | null;
 }
+
+/** Отрезок шкалы матча; isAddedTime — добавленное время тайма (45+ / 90+) */
+export interface IMinuteInterval {
+  label: string;
+  period: MatchPeriod;
+  isAddedTime: boolean;
+  /** Для обычных отрезков: событие попадает в первый отрезок тайма, где minute <= maxMinute */
+  maxMinute: number;
+}
+
+/** Шкала матча: по 15 минут + отдельно добавленное время каждого тайма */
+export const MINUTE_INTERVALS: IMinuteInterval[] = [
+  { label: "0–15", period: MatchPeriod.FirstHalf, isAddedTime: false, maxMinute: 15 },
+  { label: "15–30", period: MatchPeriod.FirstHalf, isAddedTime: false, maxMinute: 30 },
+  { label: "30–45", period: MatchPeriod.FirstHalf, isAddedTime: false, maxMinute: Infinity },
+  { label: "45+", period: MatchPeriod.FirstHalf, isAddedTime: true, maxMinute: Infinity },
+  { label: "45–60", period: MatchPeriod.SecondHalf, isAddedTime: false, maxMinute: 60 },
+  { label: "60–75", period: MatchPeriod.SecondHalf, isAddedTime: false, maxMinute: 75 },
+  { label: "75–90", period: MatchPeriod.SecondHalf, isAddedTime: false, maxMinute: Infinity },
+  { label: "90+", period: MatchPeriod.SecondHalf, isAddedTime: true, maxMinute: Infinity },
+];
+
+/** Индекс отрезка события в MINUTE_INTERVALS; -1 — дополнительные таймы (не учитываем) */
+export const findMinuteIntervalIndex = (event: ITeamMatchEvent) => {
+  const isAddedTime = event.added_minute !== null;
+  return MINUTE_INTERVALS.findIndex(
+    (interval) =>
+      interval.period === event.period &&
+      interval.isAddedTime === isAddedTime &&
+      event.minute <= interval.maxMinute
+  );
+};

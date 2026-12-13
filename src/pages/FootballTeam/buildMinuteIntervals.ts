@@ -1,23 +1,16 @@
-import { ITeamMatchEvent, ITeamSeasonMatch, MatchPeriod } from "../../interfaces/team.interface";
+import {
+  findMinuteIntervalIndex,
+  ITeamMatchEvent,
+  ITeamSeasonMatch,
+  MINUTE_INTERVALS,
+} from "../../interfaces/team.interface";
 import {
   IMinuteEventSource,
-  IMinuteInterval,
   IMinuteIntervalSide,
   IMinuteIntervals,
 } from "./footballTeam.interface";
 
 const PERCENT = 100;
-
-const MINUTE_INTERVALS: IMinuteInterval[] = [
-  { label: "0–15", period: MatchPeriod.FirstHalf, isAddedTime: false, maxMinute: 15 },
-  { label: "15–30", period: MatchPeriod.FirstHalf, isAddedTime: false, maxMinute: 30 },
-  { label: "30–45", period: MatchPeriod.FirstHalf, isAddedTime: false, maxMinute: Infinity },
-  { label: "45+", period: MatchPeriod.FirstHalf, isAddedTime: true, maxMinute: Infinity },
-  { label: "45–60", period: MatchPeriod.SecondHalf, isAddedTime: false, maxMinute: 60 },
-  { label: "60–75", period: MatchPeriod.SecondHalf, isAddedTime: false, maxMinute: 75 },
-  { label: "75–90", period: MatchPeriod.SecondHalf, isAddedTime: false, maxMinute: Infinity },
-  { label: "90+", period: MatchPeriod.SecondHalf, isAddedTime: true, maxMinute: Infinity },
-];
 
 /** Голы: событий столько же, сколько в счёте */
 export const GOAL_EVENTS: IMinuteEventSource = {
@@ -36,21 +29,10 @@ export const CORNER_EVENTS: IMinuteEventSource = {
     match.opponent_corners.length === match.corners_against,
 };
 
-/** Индекс отрезка события; -1 — дополнительные таймы (не учитываем) */
-const findIntervalIndex = (event: ITeamMatchEvent) => {
-  const isAddedTime = event.added_minute !== null;
-  return MINUTE_INTERVALS.findIndex(
-    (interval) =>
-      interval.period === event.period &&
-      interval.isAddedTime === isAddedTime &&
-      event.minute <= interval.maxMinute
-  );
-};
-
 const countByInterval = (events: ITeamMatchEvent[]) => {
   const counts = MINUTE_INTERVALS.map(() => 0);
   events.forEach((event) => {
-    const index = findIntervalIndex(event);
+    const index = findMinuteIntervalIndex(event);
     if (index >= 0) counts[index] += 1;
   });
   return counts;

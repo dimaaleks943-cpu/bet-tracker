@@ -1,13 +1,4 @@
-import { ITeamMatchEvent, ITeamSeasonMatch, MatchPeriod } from "../../interfaces/team.interface";
-
-/** Отрезок шкалы матча; isAddedTime — добавленное время тайма (45+ / 90+) */
-export interface IMinuteInterval {
-  label: string;
-  period: MatchPeriod;
-  isAddedTime: boolean;
-  /** Для обычных отрезков: событие попадает в первый отрезок тайма, где minute <= maxMinute */
-  maxMinute: number;
-}
+import { ITeamMatchEvent, ITeamSeasonMatch } from "../../interfaces/team.interface";
 
 /** Откуда брать события команды и соперника и как проверить, что хронология матча полная */
 export interface IMinuteEventSource {

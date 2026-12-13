@@ -1,32 +1,20 @@
-import { ITeamMatchEvent, ITeamSeasonMatch, MatchPeriod } from "../../interfaces/team.interface";
 import {
-  ICornerInterval,
+  findMinuteIntervalIndex,
+  ITeamMatchEvent,
+  ITeamSeasonMatch,
+  MINUTE_INTERVALS,
+} from "../../interfaces/team.interface";
+import {
   ICornerIntervalValues,
   ITeamCornerIntervals,
 } from "./footballMatch.interface";
 
 const PERCENT = 100;
 
-/** Добавленное время уходит в последний отрезок тайма (maxMinute = Infinity) */
-const CORNER_INTERVALS: ICornerInterval[] = [
-  { label: "0–15", period: MatchPeriod.FirstHalf, maxMinute: 15 },
-  { label: "15–30", period: MatchPeriod.FirstHalf, maxMinute: 30 },
-  { label: "30–45", period: MatchPeriod.FirstHalf, maxMinute: Infinity },
-  { label: "45–60", period: MatchPeriod.SecondHalf, maxMinute: 60 },
-  { label: "60–75", period: MatchPeriod.SecondHalf, maxMinute: 75 },
-  { label: "75–90", period: MatchPeriod.SecondHalf, maxMinute: Infinity },
-];
-
-const findIntervalIndex = (corner: ITeamMatchEvent) =>
-  CORNER_INTERVALS.findIndex(
-    (interval) => interval.period === corner.period && corner.minute <= interval.maxMinute
-  );
-
-/** Число угловых в каждом отрезке одного матча; угловые в доп. таймах не учитываются */
 const countByInterval = (corners: ITeamMatchEvent[]) => {
-  const counts = CORNER_INTERVALS.map(() => 0);
+  const counts = MINUTE_INTERVALS.map(() => 0);
   corners.forEach((corner) => {
-    const index = findIntervalIndex(corner);
+    const index = findMinuteIntervalIndex(corner);
     if (index >= 0) counts[index] += 1;
   });
   return counts;
@@ -63,7 +51,7 @@ export const buildCornerIntervals = (matches: ITeamSeasonMatch[]): ITeamCornerIn
     rows:
       sample.length === 0
         ? []
-        : CORNER_INTERVALS.map((interval, index) => ({
+        : MINUTE_INTERVALS.map((interval, index) => ({
             label: interval.label,
             cornersFor: summarize(forCounts.map((counts) => counts[index])),
             cornersAgainst: summarize(againstCounts.map((counts) => counts[index])),
