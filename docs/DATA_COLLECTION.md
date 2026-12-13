@@ -23,7 +23,7 @@
 | `/api/v1/event/{id}/comments` | Текстовая трансляция: **`cornerKick`** (единственный источник минут угловых), голы — `scoreChange` и `penaltyScored` (забитый пенальти; `penaltyLost` — не гол), маркер `endFirstHalf` |
 | `/api/v1/event/{id}/incidents` | Голы (`incidentClass`: regular / ownGoal / penalty, автор, `time` + `addedTime`, счёт после гола), карточки |
 | `/api/v1/event/{id}/statistics` | Статистика за ALL / 1ST / 2ND: `ballPossession`, `totalShotsOnGoal`, `shotsOnGoal`, `cornerKicks`, `expectedGoals`, `fouls`, … |
-| `/api/v1/event/{id}/graph` | Match Momentum: `graphPoints` — `{minute, value}`, `value` от −100 до 100 (плюс — давление хозяев). Точка на каждую минуту 1–90; **добавленное время тайма — одна точка `45.5` / `90.5`** (иногда её нет). Был у всех 32 проверенных матчей |
+| `/api/v1/event/{id}/graph` | Match Momentum: `graphPoints` — `{minute, value}`, `value` обычно от −100 до 100, но изредка больше (видели −147 и 108) (плюс — давление хозяев). Точка на каждую минуту 1–90; **добавленное время тайма — одна точка `45.5` / `90.5`** (иногда её нет). Был у всех 32 проверенных матчей |
 
 Серия А: `unique-tournament` = 23, сезон 2026/27 = `95836`. Для другого сезона id видно в URL страницы турнира (`#id:...`).
 

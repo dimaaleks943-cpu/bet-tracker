@@ -38,8 +38,8 @@ const LAYOUT = {
   FLAG_HEIGHT: 6,
   GOAL_RADIUS: 9,
   PANEL_RADIUS: 4,
-  BAND_OPACITY: 0.14,
-  MOMENTUM_OPACITY: 0.55,
+  BAND_OPACITY: 0.06,
+  MOMENTUM_OPACITY: 0.45,
 } as const;
 
 const HALF_MINUTES = 45;
@@ -77,6 +77,7 @@ export const MatchTimeline = ({ match, home, away }: IMatchTimelineProps) => {
   const homeColor = home.isOwn ? teamColor : opponentColor;
   const awayColor = away.isOwn ? teamColor : opponentColor;
   const textColor = theme.palette.text.secondary;
+  const surfaceColor = theme.palette.custom.chartTooltip;
 
   // События команды/соперника → хозяева/гости
   const tag = (events: ITeamMatchEvent[], isOwn: boolean, isGoal: boolean): ITimelineEvent[] =>
@@ -124,8 +125,11 @@ export const MatchTimeline = ({ match, home, away }: IMatchTimelineProps) => {
     return { ...half, maxAdded, addedSpan, points, x0, toX, end };
   });
 
+  // SofaScore изредка отдаёт |value| > 100 — обрезаем, чтобы не вылезать за полосу
   const momentumY = (value: number) =>
-    middleY - (value / MOMENTUM_MAX) * (middleY - LAYOUT.PANEL_TOP);
+    middleY -
+    (Math.max(-MOMENTUM_MAX, Math.min(MOMENTUM_MAX, value)) / MOMENTUM_MAX) *
+      (middleY - LAYOUT.PANEL_TOP);
 
   /** Замкнутый на среднюю линию контур графика тайма; точка добавленного времени — плато до конца тайма */
   const momentumPath = (half: (typeof halves)[number]) => {
@@ -300,10 +304,14 @@ export const MatchTimeline = ({ match, home, away }: IMatchTimelineProps) => {
           return (
             <g key={`corner-${index}`}>
               <title>{eventTitle(item)}</title>
+              {/* Обводка цветом фона — чтобы флажок не сливался с заливкой давления того же цвета */}
+              <line x1={x} x2={x} y1={middleY} y2={tipY} stroke={surfaceColor} strokeWidth={4} />
               <line x1={x} x2={x} y1={middleY} y2={tipY} stroke={color} strokeWidth={2} />
               <path
                 d={`M ${x} ${tipY} L ${x + LAYOUT.FLAG_WIDTH} ${tipY - (direction * LAYOUT.FLAG_HEIGHT) / 2} L ${x} ${tipY - direction * LAYOUT.FLAG_HEIGHT} Z`}
                 fill={color}
+                stroke={surfaceColor}
+                strokeWidth={1}
               />
               {/* Широкая невидимая зона наведения */}
               <rect

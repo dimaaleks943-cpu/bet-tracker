@@ -54,7 +54,7 @@ export interface ITeamMatchEvent {
   goals_against_before: number;
 }
 
-/** Точка Match Momentum: value > 0 — давление хозяев, < 0 — гостей (от -100 до 100) */
+/** Точка Match Momentum: value > 0 — давление хозяев, < 0 — гостей (обычно от -100 до 100, изредка больше) */
 export interface IMomentumPoint {
   /** Добавленное время тайма — одна точка: 45.5 / 90.5 */
   minute: number;
