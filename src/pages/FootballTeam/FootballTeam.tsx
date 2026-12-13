@@ -1,4 +1,4 @@
-import { MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Avatar,
@@ -45,6 +45,7 @@ import {
   ITeamSeasonStats,
   CORNER_EVENTS,
   GOAL_EVENTS,
+  MatchPeriod,
   MatchResult,
   StatsVenue,
 } from "../../interfaces/team.interface";
@@ -74,6 +75,8 @@ const LABELS = {
   MATCH_LIST: "Матчи сезона (хозяева – гости)",
   MATCH_LIST_FULL_MATCH: "счёт и статистика — за весь матч",
   NO_FILTERED_MATCHES: "Нет матчей под выбранные фильтры",
+  SECOND_HALF_SHORT: "2Т",
+  SECOND_HALF_TITLE: "Дальше — угловые 2-го тайма",
   GOALS_BY_MINUTE: "Голы по отрезкам матча — % матчей",
   CORNERS_BY_MINUTE: "Угловые по отрезкам матча — % матчей",
   TEAM_GOALS: "Забивает",
@@ -176,6 +179,26 @@ const TABLE_COLUMNS = 9;
 
 const formatCornerMinute = (corner: ITeamMatchEvent) =>
   corner.added_minute ? `${corner.minute}+${corner.added_minute}'` : `${corner.minute}'`;
+
+/** Заметная граница между угловыми 1-го и 2-го тайма в таблице матчей */
+const HalfDivider = () => (
+  <Box
+    component="span"
+    title={LABELS.SECOND_HALF_TITLE}
+    sx={{
+      display: "inline-flex",
+      alignItems: "center",
+      gap: 0.5,
+      mx: 0.5,
+      color: "primary.main",
+      fontSize: 11,
+      fontWeight: 700,
+    }}
+  >
+    <Box component="span" sx={{ width: 3, height: 22, borderRadius: 1, bgcolor: "primary.main" }} />
+    {LABELS.SECOND_HALF_SHORT}
+  </Box>
+);
 
 export const FootballTeam = () => {
   const { externalId } = useParams();
@@ -624,6 +647,9 @@ export const FootballTeam = () => {
                   const opponentPossession =
                     match.possession === null ? null : POSSESSION_TOTAL - match.possession;
                   const [homeGoals, awayGoals] = pair(match.goals_for, match.goals_against);
+                  const secondHalfStart = match.corners.findIndex(
+                    (corner) => corner.period !== MatchPeriod.FirstHalf
+                  );
                   return (
                     <TableRow
                       key={match.match_id}
@@ -705,21 +731,26 @@ export const FootballTeam = () => {
                       </TableCell>
                       <TableCell>
                         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, flex: 1 }}>
+                          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5, flex: 1 }}>
                             {match.corners.map((corner, index) => {
                               const [homeBefore, awayBefore] = pair(
                                 corner.goals_for_before,
                                 corner.goals_against_before
                               );
                               return (
-                                <Chip
-                                  key={index}
-                                  size="small"
-                                  variant="outlined"
-                                  label={`${formatCornerMinute(corner)} ${homeBefore}:${awayBefore}`}
-                                />
+                                <Fragment key={index}>
+                                  {/* Граница таймов — перед первым угловым 2-го тайма */}
+                                  {index === secondHalfStart && <HalfDivider />}
+                                  <Chip
+                                    size="small"
+                                    variant="outlined"
+                                    label={`${formatCornerMinute(corner)} ${homeBefore}:${awayBefore}`}
+                                  />
+                                </Fragment>
                               );
                             })}
+                            {/* Во 2-м тайме угловых не было — граница после всех угловых */}
+                            {match.corners.length > 0 && secondHalfStart === -1 && <HalfDivider />}
                           </Box>
                           <Tooltip
                             placement="left"
