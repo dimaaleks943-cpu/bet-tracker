@@ -1,33 +1,16 @@
 import {
   findMinuteIntervalIndex,
+  IMinuteEventSource,
   ITeamMatchEvent,
   ITeamSeasonMatch,
   MINUTE_INTERVALS,
 } from "../../interfaces/team.interface";
 import {
-  IMinuteEventSource,
   IMinuteIntervalSide,
   IMinuteIntervals,
 } from "./footballTeam.interface";
 
 const PERCENT = 100;
-
-/** Голы: событий столько же, сколько в счёте */
-export const GOAL_EVENTS: IMinuteEventSource = {
-  team: (match) => match.goals,
-  opponent: (match) => match.opponent_goals,
-  isComplete: (match) =>
-    match.goals.length === match.goals_for && match.opponent_goals.length === match.goals_against,
-};
-
-/** Угловые: событий столько же, сколько в итоговой статистике матча */
-export const CORNER_EVENTS: IMinuteEventSource = {
-  team: (match) => match.corners,
-  opponent: (match) => match.opponent_corners,
-  isComplete: (match) =>
-    match.corners.length === match.corners_for &&
-    match.opponent_corners.length === match.corners_against,
-};
 
 const countByInterval = (events: ITeamMatchEvent[]) => {
   const counts = MINUTE_INTERVALS.map(() => 0);

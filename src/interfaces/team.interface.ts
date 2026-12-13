@@ -141,3 +141,30 @@ export const findMinuteIntervalIndex = (event: ITeamMatchEvent) => {
       event.minute <= interval.maxMinute
   );
 };
+
+/** Откуда брать события команды и соперника и как проверить, что хронология матча полная */
+export interface IMinuteEventSource {
+  team: (match: ITeamSeasonMatch) => ITeamMatchEvent[];
+  opponent: (match: ITeamSeasonMatch) => ITeamMatchEvent[];
+  isComplete: (match: ITeamSeasonMatch) => boolean;
+}
+
+/** Голы: событий столько же, сколько в счёте */
+export const GOAL_EVENTS: IMinuteEventSource = {
+  team: (match) => match.goals,
+  opponent: (match) => match.opponent_goals,
+  isComplete: (match) =>
+    match.goals.length === match.goals_for && match.opponent_goals.length === match.goals_against,
+};
+
+/**
+ * Угловые: событий столько же, сколько в итоговой статистике матча.
+ * Матчи без полной хронологии дали бы ложные нули — их исключаем из выборки.
+ */
+export const CORNER_EVENTS: IMinuteEventSource = {
+  team: (match) => match.corners,
+  opponent: (match) => match.opponent_corners,
+  isComplete: (match) =>
+    match.corners.length === match.corners_for &&
+    match.opponent_corners.length === match.corners_against,
+};

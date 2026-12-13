@@ -35,10 +35,12 @@ import {
   ITeamMatchEvent,
   ITeamSeasonMatch,
   ITeamSeasonStats,
+  CORNER_EVENTS,
+  GOAL_EVENTS,
   MatchResult,
 } from "../../interfaces/team.interface";
 import { ThemeMode } from "../../interfaces/theme.interface";
-import { buildMinuteIntervals, CORNER_EVENTS, GOAL_EVENTS } from "./buildMinuteIntervals";
+import { buildMinuteIntervals } from "./buildMinuteIntervals";
 import { MatchTimeline } from "./components/MatchTimeline/MatchTimeline";
 import { MinuteChart } from "./components/MinuteChart/MinuteChart";
 

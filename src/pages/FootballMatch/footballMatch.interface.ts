@@ -1,8 +1,8 @@
 import { IFootballTeam } from "../../interfaces/football.interface";
 import { MatchResult } from "../../interfaces/team.interface";
 
-/** Что показываем в таблице угловых по отрезкам */
-export enum CornerMetric {
+/** Что показываем в таблице событий (угловых, голов) по отрезкам */
+export enum IntervalMetric {
   Median = "median",
   Average = "average",
   Share = "share",
@@ -19,23 +19,36 @@ export interface IRecentMatch {
   result: MatchResult;
 }
 
-export interface ICornerIntervalValues {
+export interface IIntervalValues {
   median: number;
   average: number;
-  /** Доля матчей (%), где в отрезке был хотя бы один угловой */
+  /** Доля матчей (%), где в отрезке было хотя бы одно событие */
   share: number;
 }
 
-export interface ICornerIntervalRow {
+export interface IIntervalRow {
   label: string;
-  cornersFor: ICornerIntervalValues;
-  cornersAgainst: ICornerIntervalValues;
+  /** События команды (подала / забила) */
+  valuesFor: IIntervalValues;
+  /** События соперника (подал / забил в ворота команды) */
+  valuesAgainst: IIntervalValues;
 }
 
-export interface ITeamCornerIntervals {
-  /** Матчей с собранной хронологией угловых */
+export interface ITeamEventIntervals {
+  /** Матчей с полной хронологией событий */
   sampleSize: number;
   /** Всего матчей команды в базе за сезон */
   totalMatches: number;
-  rows: ICornerIntervalRow[];
+  rows: IIntervalRow[];
+}
+
+/** Подписи блока событий по отрезкам (угловые, голы) */
+export interface IEventIntervalsLabels {
+  title: string;
+  shareHint: string;
+  /** Подзаголовки колонок команды: её события / события соперника */
+  forLabel: string;
+  againstLabel: string;
+  sample: string;
+  noData: string;
 }

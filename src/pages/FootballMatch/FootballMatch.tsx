@@ -9,11 +9,22 @@ import {
   IFootballMatch,
   IFootballTeam,
 } from "../../interfaces/football.interface";
-import { ITeam, ITeamRef, ITeamSeasonStats } from "../../interfaces/team.interface";
-import { buildCornerIntervals } from "./buildCornerIntervals";
-import { CornerIntervals } from "./components/CornerIntervals/CornerIntervals";
+import {
+  CORNER_EVENTS,
+  GOAL_EVENTS,
+  ITeam,
+  ITeamRef,
+  ITeamSeasonMatch,
+  ITeamSeasonStats,
+} from "../../interfaces/team.interface";
+import { buildEventIntervals } from "./buildEventIntervals";
+import { EventIntervals } from "./components/EventIntervals/EventIntervals";
 import { RecentMatches } from "./components/RecentMatches/RecentMatches";
-import { IRecentMatch, ITeamCornerIntervals } from "./footballMatch.interface";
+import {
+  IEventIntervalsLabels,
+  IRecentMatch,
+  ITeamEventIntervals,
+} from "./footballMatch.interface";
 import { getRecentMatches } from "./getRecentMatches";
 
 const LABELS = {
@@ -111,15 +122,41 @@ const LAYOUT_SX = {
   },
 } as const;
 
-/** Разбивка угловых по отрезкам; null — команды нет в нашей базе */
-const loadCornerIntervals = async (
+const CORNER_INTERVALS_LABELS: IEventIntervalsLabels = {
+  title: "Угловые по отрезкам",
+  shareHint: "% матчей — доля матчей, где в отрезке был хотя бы один угловой",
+  forLabel: "За",
+  againstLabel: "Против",
+  sample: "Матчей с хронологией угловых",
+  noData: "Нет матчей с собранной хронологией угловых",
+};
+
+const GOAL_INTERVALS_LABELS: IEventIntervalsLabels = {
+  title: "Голы по отрезкам",
+  shareHint: "% матчей — доля матчей, где в отрезке был хотя бы один гол",
+  forLabel: "Забил",
+  againstLabel: "Пропуст.",
+  sample: "Матчей с хронологией голов",
+  noData: "Нет матчей с собранной хронологией голов",
+};
+
+interface ITeamIntervals {
+  corners: ITeamEventIntervals;
+  goals: ITeamEventIntervals;
+}
+
+/** Матчи сезона команды из нашей базы → угловые и голы по отрезкам; null — команды нет в базе */
+const loadTeamIntervals = async (
   team: ITeam | null,
   season: string,
   competition: string
-): Promise<ITeamCornerIntervals | null> => {
+): Promise<ITeamIntervals | null> => {
   if (!team) return null;
-  const matches = await getTeamSeasonMatches(team.id, season, competition);
-  return buildCornerIntervals(matches);
+  const matches: ITeamSeasonMatch[] = await getTeamSeasonMatches(team.id, season, competition);
+  return {
+    corners: buildEventIntervals(matches, CORNER_EVENTS),
+    goals: buildEventIntervals(matches, GOAL_EVENTS),
+  };
 };
 
 const hasStats = (stats: ITeamSeasonStats | undefined): stats is ITeamSeasonStats =>
@@ -177,8 +214,8 @@ export const FootballMatch = () => {
   const [awayStats, setAwayStats] = useState<ITeamSeasonStats>();
   const [homeRecent, setHomeRecent] = useState<IRecentMatch[]>([]);
   const [awayRecent, setAwayRecent] = useState<IRecentMatch[]>([]);
-  const [homeCorners, setHomeCorners] = useState<ITeamCornerIntervals | null>(null);
-  const [awayCorners, setAwayCorners] = useState<ITeamCornerIntervals | null>(null);
+  const [homeIntervals, setHomeIntervals] = useState<ITeamIntervals | null>(null);
+  const [awayIntervals, setAwayIntervals] = useState<ITeamIntervals | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -205,9 +242,9 @@ export const FootballMatch = () => {
           season,
           competition
         );
-        const [homeIntervals, awayIntervals] = await Promise.all([
-          loadCornerIntervals(home?.team ?? null, season, competition),
-          loadCornerIntervals(away?.team ?? null, season, competition),
+        const [homeTeamIntervals, awayTeamIntervals] = await Promise.all([
+          loadTeamIntervals(home?.team ?? null, season, competition),
+          loadTeamIntervals(away?.team ?? null, season, competition),
         ]);
         if (isCancelled) return;
         setCompetitionName(data.competition?.name ?? competition);
@@ -216,8 +253,8 @@ export const FootballMatch = () => {
         setAwayStats(away?.stats ?? undefined);
         setHomeRecent(getRecentMatches(data.matches, found.homeTeam.id, found.utcDate));
         setAwayRecent(getRecentMatches(data.matches, found.awayTeam.id, found.utcDate));
-        setHomeCorners(homeIntervals);
-        setAwayCorners(awayIntervals);
+        setHomeIntervals(homeTeamIntervals);
+        setAwayIntervals(awayTeamIntervals);
       } catch (err) {
         if (isCancelled) return;
         console.error(LABELS.LOAD_ERROR, err);
@@ -350,14 +387,27 @@ export const FootballMatch = () => {
             />
           </Paper>
 
-          <Paper sx={{ ...PANEL_SX, gridArea: "corners" }}>
-            <CornerIntervals
-              homeTeam={match.homeTeam}
-              awayTeam={match.awayTeam}
-              home={homeCorners}
-              away={awayCorners}
-            />
-          </Paper>
+          {/* Угловые и голы по отрезкам — друг под другом в одной колонке */}
+          <Box sx={{ gridArea: "corners", display: "flex", flexDirection: "column", gap: 2 }}>
+            <Paper sx={PANEL_SX}>
+              <EventIntervals
+                labels={CORNER_INTERVALS_LABELS}
+                homeTeam={match.homeTeam}
+                awayTeam={match.awayTeam}
+                home={homeIntervals?.corners ?? null}
+                away={awayIntervals?.corners ?? null}
+              />
+            </Paper>
+            <Paper sx={PANEL_SX}>
+              <EventIntervals
+                labels={GOAL_INTERVALS_LABELS}
+                homeTeam={match.homeTeam}
+                awayTeam={match.awayTeam}
+                home={homeIntervals?.goals ?? null}
+                away={awayIntervals?.goals ?? null}
+              />
+            </Paper>
+          </Box>
         </Box>
       )}
     </Box>

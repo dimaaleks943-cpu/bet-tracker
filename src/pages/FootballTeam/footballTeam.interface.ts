@@ -1,12 +1,3 @@
-import { ITeamMatchEvent, ITeamSeasonMatch } from "../../interfaces/team.interface";
-
-/** Откуда брать события команды и соперника и как проверить, что хронология матча полная */
-export interface IMinuteEventSource {
-  team: (match: ITeamSeasonMatch) => ITeamMatchEvent[];
-  opponent: (match: ITeamSeasonMatch) => ITeamMatchEvent[];
-  isComplete: (match: ITeamSeasonMatch) => boolean;
-}
-
 export interface IMinuteIntervalSide {
   /** Доля матчей (%), где в отрезке было хотя бы одно событие */
   share: number;

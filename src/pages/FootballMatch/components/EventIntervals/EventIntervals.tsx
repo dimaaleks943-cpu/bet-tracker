@@ -13,28 +13,23 @@ import {
 } from "@mui/material";
 import { IFootballTeam } from "../../../../interfaces/football.interface";
 import {
-  CornerMetric,
-  ICornerIntervalRow,
-  ICornerIntervalValues,
-  ITeamCornerIntervals,
+  IntervalMetric,
+  IIntervalRow,
+  IEventIntervalsLabels,
+  IIntervalValues,
+  ITeamEventIntervals,
 } from "../../footballMatch.interface";
 
 const LABELS = {
-  TITLE: "Угловые по отрезкам",
   HINT: "45+ и 90+ — добавленное время тайма, отрезки короче 15 минут",
-  SHARE_HINT: "% матчей — доля матчей, где в отрезке был хотя бы один угловой",
   INTERVAL: "Минуты",
-  FOR: "За",
-  AGAINST: "Против",
-  SAMPLE: "Матчей с хронологией угловых",
-  NO_DATA: "Нет матчей с собранной хронологией угловых",
   EMPTY: "—",
 } as const;
 
-const METRIC_LABELS: Record<CornerMetric, string> = {
-  [CornerMetric.Median]: "Медиана",
-  [CornerMetric.Average]: "Среднее",
-  [CornerMetric.Share]: "% матчей",
+const METRIC_LABELS: Record<IntervalMetric, string> = {
+  [IntervalMetric.Median]: "Медиана",
+  [IntervalMetric.Average]: "Среднее",
+  [IntervalMetric.Share]: "% матчей",
 };
 
 const DECIMALS = 1;
@@ -42,56 +37,58 @@ const DECIMALS = 1;
 /** Компактные ячейки, чтобы таблица помещалась в боковую колонку */
 const TABLE_SX = { "& .MuiTableCell-root": { px: 1 } } as const;
 
-const formatValue = (values: ICornerIntervalValues, metric: CornerMetric) => {
+const formatValue = (values: IIntervalValues, metric: IntervalMetric) => {
   switch (metric) {
-    case CornerMetric.Median:
+    case IntervalMetric.Median:
       return String(values.median);
-    case CornerMetric.Average:
+    case IntervalMetric.Average:
       return values.average.toFixed(DECIMALS);
-    case CornerMetric.Share:
+    case IntervalMetric.Share:
       return `${Math.round(values.share)}%`;
   }
 };
 
-const metricValue = (values: ICornerIntervalValues, metric: CornerMetric) => {
+const metricValue = (values: IIntervalValues, metric: IntervalMetric) => {
   switch (metric) {
-    case CornerMetric.Median:
+    case IntervalMetric.Median:
       return values.median;
-    case CornerMetric.Average:
+    case IntervalMetric.Average:
       return values.average;
-    case CornerMetric.Share:
+    case IntervalMetric.Share:
       return values.share;
   }
 };
 
-type ColumnSelector = (row: ICornerIntervalRow) => ICornerIntervalValues;
+type ColumnSelector = (row: IIntervalRow) => IIntervalValues;
 
 interface IColumn {
   key: string;
-  data: ITeamCornerIntervals | null;
+  data: ITeamEventIntervals | null;
   select: ColumnSelector;
 }
 
-const selectFor: ColumnSelector = (row) => row.cornersFor;
-const selectAgainst: ColumnSelector = (row) => row.cornersAgainst;
+const selectFor: ColumnSelector = (row) => row.valuesFor;
+const selectAgainst: ColumnSelector = (row) => row.valuesAgainst;
 
-/** Максимум в колонке — чтобы подсветить самый «угловой» отрезок */
-const columnMax = (column: IColumn, metric: CornerMetric) => {
+/** Максимум в колонке — чтобы подсветить отрезок с наибольшим числом событий */
+const columnMax = (column: IColumn, metric: IntervalMetric) => {
   const rows = column.data?.rows ?? [];
   if (rows.length === 0) return null;
   const max = Math.max(...rows.map((row) => metricValue(column.select(row), metric)));
   return max > 0 ? max : null;
 };
 
-interface ICornerIntervalsProps {
+interface IEventIntervalsProps {
+  labels: IEventIntervalsLabels;
   homeTeam: IFootballTeam;
   awayTeam: IFootballTeam;
-  home: ITeamCornerIntervals | null;
-  away: ITeamCornerIntervals | null;
+  home: ITeamEventIntervals | null;
+  away: ITeamEventIntervals | null;
 }
 
-export const CornerIntervals = ({ homeTeam, awayTeam, home, away }: ICornerIntervalsProps) => {
-  const [metric, setMetric] = useState(CornerMetric.Average);
+/** Таблица событий (угловых, голов) по отрезкам для обеих команд матча */
+export const EventIntervals = ({ labels, homeTeam, awayTeam, home, away }: IEventIntervalsProps) => {
+  const [metric, setMetric] = useState(IntervalMetric.Average);
 
   const columns: IColumn[] = [
     { key: "home-for", data: home, select: selectFor },
@@ -103,9 +100,9 @@ export const CornerIntervals = ({ homeTeam, awayTeam, home, away }: ICornerInter
   const intervalLabels = (home?.rows.length ? home : away)?.rows.map((row) => row.label) ?? [];
   const hasData = intervalLabels.length > 0;
 
-  const renderSample = (team: IFootballTeam, data: ITeamCornerIntervals | null) => (
+  const renderSample = (team: IFootballTeam, data: ITeamEventIntervals | null) => (
     <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-      {team.shortName || team.name}: {LABELS.SAMPLE} — {data?.sampleSize ?? 0} из{" "}
+      {team.shortName || team.name}: {labels.sample} — {data?.sampleSize ?? 0} из{" "}
       {data?.totalMatches ?? 0}
     </Typography>
   );
@@ -113,7 +110,7 @@ export const CornerIntervals = ({ homeTeam, awayTeam, home, away }: ICornerInter
   return (
     <Box>
       <Typography variant="subtitle1" fontWeight={600}>
-        {LABELS.TITLE}
+        {labels.title}
       </Typography>
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 2 }}>
         {LABELS.HINT}
@@ -123,10 +120,10 @@ export const CornerIntervals = ({ homeTeam, awayTeam, home, away }: ICornerInter
         exclusive
         fullWidth
         value={metric}
-        onChange={(_, value: CornerMetric | null) => value && setMetric(value)}
+        onChange={(_, value: IntervalMetric | null) => value && setMetric(value)}
         sx={{ mb: 2 }}
       >
-        {Object.values(CornerMetric).map((value) => (
+        {Object.values(IntervalMetric).map((value) => (
           <ToggleButton key={value} value={value} sx={{ textTransform: "none" }}>
             {METRIC_LABELS[value]}
           </ToggleButton>
@@ -135,7 +132,7 @@ export const CornerIntervals = ({ homeTeam, awayTeam, home, away }: ICornerInter
 
       {!hasData ? (
         <Typography variant="body2" color="text.secondary">
-          {LABELS.NO_DATA}
+          {labels.noData}
         </Typography>
       ) : (
         <TableContainer sx={{ border: 1, borderColor: "custom.border", borderRadius: 1, mb: 1 }}>
@@ -153,7 +150,7 @@ export const CornerIntervals = ({ homeTeam, awayTeam, home, away }: ICornerInter
               <TableRow>
                 {columns.map((column) => (
                   <TableCell key={column.key} align="center">
-                    {column.select === selectFor ? LABELS.FOR : LABELS.AGAINST}
+                    {column.select === selectFor ? labels.forLabel : labels.againstLabel}
                   </TableCell>
                 ))}
               </TableRow>
@@ -193,9 +190,9 @@ export const CornerIntervals = ({ homeTeam, awayTeam, home, away }: ICornerInter
         </TableContainer>
       )}
 
-      {metric === CornerMetric.Share && (
+      {metric === IntervalMetric.Share && (
         <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-          {LABELS.SHARE_HINT}
+          {labels.shareHint}
         </Typography>
       )}
       {renderSample(homeTeam, home)}
